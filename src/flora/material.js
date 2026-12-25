@@ -1,5 +1,6 @@
 // Shaders for flora: one lit material over texture arrays (bark, rock and leaves), its depth twin, and the impostor bake + material.
 import * as THREE from 'three';
+import { snowPatch } from '../world/gfx.js';
 
 export const shared = {
   uTexA: { value: null }, uTexB: { value: null }, uImpA: { value: null }, uImpB: { value: null },
@@ -29,8 +30,9 @@ vec3 transformed = position;
   float gust = .55 + .45 * sin(uTime * .37 + ph * .8) * sin(uTime * .23 - ph * .5 + 1.);
   vec3 w = transpose(fm) * vec3(uWind.x, 0., uWind.y) / s2;
   transformed += w * h * h * aKind.y * gust * (.7 + .5 * sin(uTime * 1.15 + ph * 3.) + .15 * sin(uTime * 2.7 + ph * 5.));
-  float lf = aCol.z * aKind.z * str * (1. + gust);
+  float lf = aCol.z * max(aKind.z, 0.) * str * (1. + gust);
   transformed += lf * vec3(sin(uTime * 1.9 + position.y * .9 + ph), sin(uTime * 2.6 + position.x * 1.3 + position.z + ph) * .8, cos(uTime * 1.7 + position.x * .8 + ph));
+  if (aKind.z < 0.) { float q = -aKind.z * h * (.6 + .4 * h); transformed += vec3(sin(uTime * .55 + ph * 5. - h * 3.4), 0., cos(uTime * .43 + ph * 4. - h * 2.9)) * q + aCol.z * .06 * vec3(sin(uTime * 1.3 + position.y * 2.1 + ph), cos(uTime * 1.1 + position.x * 3.), sin(uTime * 1.2 + position.y * 1.7)); } // sea life rocks in the swell
   transformed += normal * lf * .45 * sin(uTime * 7.3 + dot(position, vec3(5.1, 3.3, 4.7)));
 }
 `;
@@ -44,6 +46,11 @@ void floraFade(float id) { // LOD change: whole leaves appear and vanish one by 
 }
 float leafAlpha(float a, vec2 uv) { // keep coverage in the lower mips
   vec2 dx = dFdx(uv) * 1024., dy = dFdy(uv) * 1024.; return a * (1. + .15 * clamp(.5 * log2(max(dot(dx, dx), dot(dy, dy))), 0., 3.5));
+}
+vec3 seaTint(vec3 c, float t, vec2 rnd) { // grey texture of corals, sponges, sea fans: cream, ochre, orange, pink, crimson, violet; rnd shifts it per instance
+  if (t < .03) return c * 1.35 * (.75 + .5 * rnd.y); t = clamp(t + (rnd.x - .5) * .26, .02, 1.) * 6.;
+  vec3 p = mix(vec3(.62, .55, .38), vec3(.60, .40, .10), smoothstep(0., 1.4, t)); p = mix(p, vec3(.78, .26, .06), smoothstep(1.4, 2.4, t)); p = mix(p, vec3(.80, .20, .26), smoothstep(2.4, 3.4, t)); p = mix(p, vec3(.70, .12, .11), smoothstep(3.4, 4.1, t)); p = mix(p, vec3(.60, .33, .46), smoothstep(4.1, 5.4, t));
+  return p * pow(c, vec3(1.35)) * 1.9 * (.75 + .45 * rnd.y);
 }
 vec3 leafTint(vec3 c, float t, vec2 rnd) { // t < .5 dries the leaf out, > .5 freshens it; rnd varies the instance
   float l = dot(c, vec3(.3, .6, .1)); t += (rnd.x - .5) * .14;
@@ -70,11 +77,12 @@ const AO = /* glsl */`
   reflectedLight.indirectSpecular *= ao * ao * (1. - .45 * gLeaf); reflectedLight.directSpecular *= ao * (1. - .6 * gLeaf); reflectedLight.directDiffuse *= (.4 + .6 * ao) * (1. - .5 * gLeaf * vFar); } // past the shadow distance crowns no longer shade themselves
 `;
 
-function patch(material, extra, vert, frag) {
+function patch(material, extra, vert, frag, more) {
   material.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, extra);
     for (const [k, v] of vert) s.vertexShader = s.vertexShader.replace(k, v);
     for (const [k, v] of frag) s.fragmentShader = s.fragmentShader.replace(k, v);
+    more?.(s);
   };
 }
 
@@ -86,11 +94,11 @@ export function floraMaterial(leaf0) {
   patch(m, shared, vert, [
     ['#include <common>', '#include <common>\n' + FRAG_PARS],
     ['#include <map_fragment>', /* glsl */`
-      gLay = floor(vCol.w * 255. + .5); gLeaf = step(uLeaf0, gLay); gThin = 1. - .65 * vFar; floraFade(gLeaf > 0. ? fract(vCol.y * 157.7 + vObj.x) : -1.);
+      gLay = floor(vCol.w * 255. + .5); bool sea = gLay > uLeaf0 + 5.9; gLeaf = sea && gLay < uLeaf0 + 7. ? 0. : step(uLeaf0, gLay); gThin = 1. - .65 * vFar; floraFade(gLeaf > 0. ? fract(vCol.y * 157.7 + vObj.x) : -1.);
       vec4 fA = texture(uTexA, vec3(vUvF, gLay)); vec2 fN = texture(uTexB, vec3(vUvF, gLay)).xy * 2. - 1.; float stone = uStone.w * (step(2.5, gLay) * step(gLay, 5.5) + step(9.5, gLay) * step(gLay, 10.5)); // scanned rocks: layers boulder, moss1, moss2, dry
       vec3 tone = uStone.rgb; if (gLay > 5.5 && gLay < 8.5) { stone = uWood.w; tone = uWood.rgb; } // logs and stumps
       if (stone > 0.) { float g = dot(fA.rgb, vec3(.33)) / max(dot(textureLod(uTexA, vec3(.5, .5, gLay), 10.).rgb, vec3(.33)), .01); fA.rgb = tone * clamp(.35 + .65 * g, .3, 1.9); } // the scan gives the detail, the biome the colour
-      diffuseColor = vec4(gLeaf > 0. ? leafTint(fA.rgb, vCol.y, vObj.xy) : fA.rgb * (.86 + .28 * vObj.y), 1.);
+      diffuseColor = vec4(sea ? seaTint(fA.rgb, vCol.y, vObj.xy) : gLeaf > 0. ? leafTint(fA.rgb, vCol.y, vObj.xy) : fA.rgb * (.86 + .28 * vObj.y), 1.);
       if (gLeaf > 0.) { diffuseColor.a = leafAlpha(fA.a, vUvF); if (gLay < uLeaf0 + 2.) diffuseColor.a *= smoothstep(.02, .26, abs(dot(normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition))), normalize(vViewPosition)))); } // cluster cards vanish when seen edge-on`],
     ['#include <roughnessmap_fragment>', 'float roughnessFactor = gLeaf > 0. ? .66 : max(fA.a, .35);'],
     ['#include <normal_fragment_begin>', /* glsl */`#include <normal_fragment_begin>
@@ -109,7 +117,7 @@ export function floraMaterial(leaf0) {
       }`],
     ['#include <lights_physical_pars_fragment>', TRANSLUCENT],
     ['#include <aomap_fragment>', AO],
-  ]);
+  ], (s) => snowPatch(s, 'gLeaf > 0. ? -.24 + .6 * (fract(vCol.y * 157.7 + vObj.x) - .5) : .1', 'gLeaf *= 1. - snK;'));
   const d = m.userData.depth = new THREE.MeshDepthMaterial({ side: THREE.DoubleSide, alphaTest: .45 });
   patch(d, shared, vert, [
     ['#include <common>', '#include <common>\n' + FRAG_PARS],
@@ -204,6 +212,6 @@ export function impostorMaterial() {
       { vec3 n = iN.xyz * 2. - 1.; n = vec3(n.x * vRot.y + n.z * vRot.x, n.y, -n.x * vRot.x + n.z * vRot.y); normal = normalize((viewMatrix * vec4(n, 0.)).xyz); vec3 V = normalize(vViewPosition); normal = normalize(normal + V * max(0., .25 - dot(normal, V))); }`],
     ['#include <lights_physical_pars_fragment>', TRANSLUCENT],
     ['#include <aomap_fragment>', '{ reflectedLight.indirectDiffuse *= mix(vec3(.85), vec3(.8, .92, .62), max(gLeaf, 0.) * 1.8); reflectedLight.indirectSpecular *= .3; reflectedLight.directDiffuse *= mix(.8, .55, max(gLeaf, 0.) * 1.8); reflectedLight.directSpecular *= .4; }'],
-  ]);
+  ], (s) => snowPatch(s, '-.2', 'gLeaf *= 1. - snK;'));
   return m;
 }

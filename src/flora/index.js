@@ -12,6 +12,7 @@ const REBUILD_MOVE = 1.5, REBUILD_COS = Math.cos(THREE.MathUtils.degToRad(2.5)),
 const T = (d, sway, o) => ({ d, end: 4000, imp: 192, sh: 66, sway, flutter: .05, moss: 0, ...o });
 const U = (d, end, sway, o) => ({ d, end, imp: 96, sh: 24, sway, flutter: .025, moss: 0, ...o });
 const S = (d, end, o) => ({ d, end, imp: 0, sh: 42, sway: 0, flutter: 0, moss: 0, ...o });
+const W = (d, end, swell, sh = 30) => ({ d, end, imp: 0, sh, sway: 0, flutter: -swell, moss: 0 });
 const LOD = {
   tree_jungle_a: T([36, 96], .55, { moss: .8 }), tree_jungle_b: T([33, 86], .5, { moss: .8 }), banyan: T([40, 100], .3, { moss: .7 }), conifer: T([38, 96], .5, { moss: .25 }),
   banyan_arch: T([34, 100], .22, { moss: .85, gap: .6 }), aerial: T([22, 90], .2, { flutter: .1, sh: 40, moss: .3 }), snake_root: S([16], 90, { moss: .6, sh: 0 }),
@@ -21,6 +22,9 @@ const LOD = {
   grass: { ...U([18], 70, .09), imp: 0, sh: 0 }, grass_dry: { ...U([20], 100, .14), imp: 0, sh: 0 },
   rock_a: S([22, 65], 420, { moss: .95 }), rock_b: S([22, 65], 420, { moss: .95 }), rock_c: S([20, 60], 380, { moss: .9 }), rock_d: S([20, 60], 380, { moss: .9 }),
   boulder: S([26, 75], 600, { moss: .75 }), boulder_dry: S([28, 80], 600), log_a: S([26, 75], 450, { moss: .55 }), log_b: S([24, 70], 400), stump: S([22, 65], 350, { moss: .5 }), root: S([28, 80], 400, { moss: .3 }),
+  // sea floor (tools/blender/flora/sea.py): nothing is visible under water past 170 m, so no impostors; flutter < 0 = swell
+  kelp: W([26, 62], 190, 1.5), crinoid: W([16, 42], 120, .16), sea_fan: W([26], 120, .10), sea_grass: W([18], 70, .16, 0), alga: W([18], 80, .07, 0),
+  coral_stag: W([13, 36], 130, 0), coral_brain: W([18, 48], 140, 0), coral_table: W([18, 48], 150, 0), sponge: W([15, 42], 140, 0), rudist: W([13, 36], 130, 0),
 };
 
 async function pixels(url) {
@@ -213,6 +217,11 @@ export async function loadFlora(renderer, onProgress = () => {}) {
       for (const it of G.items.values()) { for (const m of it.mesh) { group.remove(m); m.dispose(); } if (it.shadow) { group.remove(it.shadow); it.shadow.dispose(); } }
       if (G.imp) { group.remove(G.imp); G.imp.geometry.dispose(); G.imp.dispose(); }
       groups.delete(group);
+    },
+    // Takes away the plants of a group between two world z: what they grew on is broken. on(x, y, z) for each.
+    uproot(group, z0, z1, on) {
+      const G = groups.get(group); if (!G) return;
+      for (const it of G.items.values()) for (const c of it.chunks) { if (c.z + c.r < z0 || c.z - c.r > z1) continue; for (let i = 0; i < c.n; i++) { const o = i * 16, M = c.M, z = M[o + 14]; if (z > z0 && z < z1 && M[o + 5]) { on?.(M[o + 12], M[o + 13], z); M.fill(0, o, o + 11); G.dirty = true; } } }
     },
     obstacleMesh(kindId) {
       const m = new THREE.Mesh(kinds[kindId].solid, single); m.castShadow = m.receiveShadow = true; m.customDepthMaterial = single.userData.depth; // own material: sharing one with the instanced meshes makes three switch programs every frame

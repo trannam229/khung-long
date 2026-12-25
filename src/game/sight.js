@@ -22,7 +22,7 @@ export function createSight(renderer, camera, depthOf) {
   const skinOf = (o) => { let k = skins.get(o); if (!k) { let mesh = null; o.traverse((m) => { if (m.isSkinnedMesh && !mesh) mesh = m; }); if (!mesh) return null; const n = mesh.geometry.attributes.position.count; k = { mesh, picks: Array.from({ length: POINTS }, (_, i) => Math.floor((i + 0.5) * n / POINTS)) }; skins.set(o, k); } return k; };
   let last = Promise.resolve();
   return {
-    // list: [{ id, object, len, waterY }] -> [{ id, of, x, height, width, clear, inside }]: height = share of the screen height covered by the visible part, x = its middle (-1..1),
+    // list: [{ id, object, len, waterY, long }] -> [{ id, of, x, height, width, clear, inside }]: height = share of the screen height covered by the visible part, x = its middle (-1..1),
     // clear = visible share of the points on screen, inside = share of points on screen, of = the list entry.
     look(list) { return (last = last.then(() => measure(list), () => measure(list))); },
   };
@@ -40,7 +40,7 @@ export function createSight(renderer, camera, depthOf) {
     return all.map(([a, from, to]) => {
       let seen = 0, lo = 1, hi = -1, l = 1, r = -1;
       for (let i = from; i < to; i++) if (gl.getQueryParameter(queries[i], gl.QUERY_RESULT)) { const x = at.getX(i), y = at.getY(i); seen++; lo = Math.min(lo, y); hi = Math.max(hi, y); l = Math.min(l, x); r = Math.max(r, x); }
-      const ok = seen > 2; return { id: a.id, of: a, x: ok ? (l + r) / 2 : 0, height: ok ? (hi - lo) / 2 : 0, width: ok ? (r - l) / 2 : 0, clear: to > from ? seen / (to - from) : 0, inside: (to - from) / POINTS };
+      const ok = seen > 2; return { id: a.id, of: a, x: ok ? (l + r) / 2 : 0, height: ok ? Math.max((hi - lo) / 2, a.long ? Math.sqrt((hi - lo) * (r - l) * 0.445) : 0) : 0, width: ok ? (r - l) / 2 : 0, clear: to > from ? seen / (to - from) : 0, inside: (to - from) / POINTS };
     });
   }
 }

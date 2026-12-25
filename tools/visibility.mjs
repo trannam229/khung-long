@@ -1,5 +1,5 @@
 // Rides legs of the real game with the bot, step by step, and logs what is visible of the dinosaurs once per 0.5 s of game time.
-// node tools/visibility.mjs [biome,biome|all] [--seed 3] [--mode explore|challenge] [--shots dir] [--base http://localhost:5180] [--verbose 1]
+// node tools/visibility.mjs [biome,biome|all] [--seed 3] [--mode explore|endless] [--shots dir] [--base http://localhost:5180] [--verbose 1]
 // Contract: outside the mist some dinosaur covers >= 12 % of the screen height nearly always, and one covers >= 25 % about every 8 s. Exit code 1 when a leg misses it.
 import { chromium } from 'playwright';
 import { mkdirSync } from 'node:fs';

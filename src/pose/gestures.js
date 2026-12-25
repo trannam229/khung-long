@@ -14,6 +14,7 @@ const deadzone = (v, d) => Math.abs(v) <= d ? 0 : (v - Math.sign(v) * d) / (1 - 
 export const createInput = () => ({
   present: false, confidence: 0, steer: 0, lift: 0, jump: 0, duck: false,
   flap: 0, flapPower: 0, glide: false, point: 0, handsUp: false,
+  clasp: 0, // counts: both hands brought together in front of the chest
   close: false, // too near the camera: spread hands would leave the picture
 });
 
@@ -78,6 +79,7 @@ export function createRecognizer({ seated = false, mirrored = false } = {}) {
   let glideSince = 0, pointSide = 0, pointSince = 0, upSince = 0, upLost = 0, pulseArmed = false, tLowHands = -1e9;
   let quietSince = 0, frozenSince = 0, frozenX = 0;
   let tGlide = -1e9, tGlitch = -1e9, rawX = 0, rawY = 0, rawW = 0, nearSince = 0, farSince = 0, nearOk = false, hipDx = 0, hipDy = 0, woundUp = true;
+  let claspSince = 0, claspArmed = true;
   let hipsKnown = false;   // the neutral stance includes the hips
 
   // History ring: time, shoulder y / U, nose y / U, height and spread of both hands.
@@ -237,6 +239,11 @@ export function createRecognizer({ seated = false, mirrored = false } = {}) {
     const up = both && handA.h > gap + 0.1 && handB.h > gap + 0.1;
     if (up) { upSince ||= t; upLost = 0; } else { upLost ||= t; if (t - upLost > 150) upSince = 0; }
     input.handsUp = upSince > 0 && t - upSince >= 800;
+
+    // --- both hands together in front of the body: the skill. Hands that hang down or are held up do not count, nor hands that only pass each other. ---
+    const lw = landmarks[L_WR], rw = landmarks[R_WR], apart = Math.min(lw.visibility, rw.visibility) < 0.3 ? 9 : Math.hypot((lw.x - rw.x) * aspect, lw.y - rw.y) / U;
+    if (apart > 0.95 && apart < 9) claspArmed = true;
+    if (claspArmed && apart < 0.55 && mean > -1.15 && mean < 0.45 && Math.abs(vHands) < 2.6) { claspSince ||= t; if (t - claspSince >= 120) { claspArmed = false; input.clasp++; } } else claspSince = 0;
 
     // --- one arm held out ---
     const outA = handA.ok && Math.abs(handA.h) < 0.65 && handA.x > 1.35, outB = handB.ok && Math.abs(handB.h) < 0.65 && handB.x > 1.35;

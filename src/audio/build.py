@@ -132,6 +132,24 @@ def volcano():
     for i in range(14): x = q[i % 2]; b.add(fade(x[:int(2.6 * SR)].copy(), .9, .9), i * L / 14, -15 + 3 * np.sin(i * 1.7))
     b.every(['thunder_0', 'thunder_1', 'explf_0'], [2, 13, 23], -12, (-9, -6), (.5, .7), -8); b.every(two('boil'), [5, 9, 16, 20, 27], -18, (-15, -11), (.1, .4), -14)
     b.every(['rock_0', 'rock_1', 'rock_3'], [7, 18, 29], -21, (-9, -5), (.4, .6), -8); return b.out(VALLEY)
+def deep_sea():      # under water: everything above 1 kHz is gone, calls travel far and come back low
+    b = Loop(L).tile(two('river'), -5, -9, 40, 420).tile(two('sand'), -8, -10, 40, 500).tile(two('boil'), -17, -4, 200, 1800)
+    b.every(two('owl'), [3, 12.5, 24], -17, (-17, -14), (.5, .7), -3); b.every(two('moo'), [8, 20], -19, (-19, -16), (.6, .8), -3); b.every(two('elephant'), [16, 29], -21, (-20, -17), (.7, .85), -2)
+    b.every(['plunge_0', 'plunge_1', 'plunge_2'], [1, 6.5, 10, 18, 22.5, 27], -22, (-10, -6), (.4, .6), -8); b.every(two('boil'), [5, 14, 26], -21, (-2, 2), (.2, .4), -12, cut=(0, 1.6)); return b.swell(2, .3).out(CAVE)
+def ice_slide():   # claws and belly over polished ice: strokes laid over each other until no gap is left, wind on top
+    x = Loop(6)
+    for _ in range(5): x.tile(['ice_glide'], 0, rng.uniform(-4, 1), 260, xf=0.4)
+    return x.tile(two('gale'), 0, 2, 900, 7000).out()
+def polar_night():
+    b = Loop(L).tile(two('mountain'), -3, -3, 120).tile(two('window'), -7, -6, 150, 2200).tile(two('open'), -10, 2, 300)
+    b.every(two('moo'), [6, 22], -21, (-12, -9), (.75, .9), -5); b.every(['geese_0', 'geese_1'], [12, 28], -25, (-7, -5), (.7, .85), -6)
+    b.every(['twigs_0', 'twigs_2', 'floor_1'], [3, 9.5, 17, 25], -28, (-3, 3), (.2, .5), -8); return b.swell(3, .25).out(VALLEY)
+def meteor_day():
+    b = Loop(L).tile(two('fire'), -5, -5, 40, 5000).tile(two('gale'), -9, -5, 80, 3000).tile(two('camp'), -13, -3)
+    q = [S('quake_0', -5), S('quake_1', -7)]
+    for i in range(14): x = q[i % 2]; b.add(fade(x[:int(2.6 * SR)].copy(), .9, .9), i * L / 14, -14 + 3 * np.sin(i * 1.7))
+    b.every(['explf_0', 'explf_1', 'thunder_0', 'thunder_1'], [1, 4.5, 7, 11, 13.2, 17, 20, 23.5, 26, 30], -10, (-8, -4), (.45, .75), -7)
+    b.every([*two('moo'), *two('elephant'), 'donkey_0'], [2.5, 6, 9.5, 15, 18.5, 22, 28], -18, (-9, -5), (.5, .8), -7, cut=(0, 3)); return b.out(VALLEY)
 def wind_rush(): return Loop(12).tile(two('gale'), -4, 1, 180, 5000).tile(two('mountain'), -3, 3, 150).swell(2, .3).out()
 def water(): return Loop(16).tile(two('river'), 0, 1, 90).tile(two('brook'), -3).out()
 
@@ -152,7 +170,7 @@ def music():
     for bar, beat, x in mel: n('harp', x, bar * 4 + beat, -14, .3, -2)
     for bar in range(0, 16, 4): b.add(filt(S('tamtam_0', -3), hi=900), bar * 4, -31, 0, 0, -30)
     return b.out(HALL)
-LOOPS = {k: globals()[k] for k in ['jungle_river', 'banyan', 'karst_lagoon', 'red_canyon', 'savanna', 'cliff_caves', 'cloud_valley', 'volcano', 'wind_rush', 'water', 'music']}
+LOOPS = {k: globals()[k] for k in ['jungle_river', 'banyan', 'karst_lagoon', 'red_canyon', 'savanna', 'cliff_caves', 'cloud_valley', 'volcano', 'deep_sea', 'polar_night', 'meteor_day', 'wind_rush', 'ice_slide', 'water', 'music']}
 
 # ---------- one-shots: name -> (LUFS-ish target, [takes]) ----------
 def voice(parts, sub, flutter, drive, room=-9, tail=.3, dur=3.6):   # layered animal call + chest rumble that follows it
@@ -190,6 +208,10 @@ def rockfall():
     p = [(filt(S(f'rock_{rng.integers(5)}', rng.uniform(-9, 0)), 70), t, -2 - 9 * t / 3 + rng.uniform(-4, 2)) for t in np.sort(rng.beta(1.3, 2.0, 30) * 3)]
     p = [(pan(x, rng.uniform(-.6, .6)), t, g) for x, t, g in p]
     return [fade(wet(lay(*p, (filt(S('roll_0', -4, (0, 4)), hi=200), 0, -15), (S('pebbles_0', -3), .4, -6), (S('pebbles_1', -1), 1.5, -7), (S('pebbles_2', -4), 2.3, -9), (S('gravel_0', -3), 3.1, -12)), VALLEY, -19), .005, 1)]
+def blast():         # a rock from the sky: crack, body, rubble
+    return [fade(wet(lay((filt(S(f'rock_{i}', -3), 500), 0, -7), (S(f'explf_{i}', -3 - i), 0, 0), (filt(S(f'thunder_{i}', -7), hi=600), .02, -5), (filt(S('kick_0', -9), hi=160), 0, -2), (S(f'pebbles_{i}', -3), .45, -13))[:int(3 * SR)], VALLEY, -17), .001, 1.2) for i in range(2)]
+def crack():         # the ground tears open
+    return [fade(wet(lay((filt(S('treefall_0', -8, (0, 2.6)), 60), 0, -2), (filt(S('rock_1', -7), 60), 0, -3), (filt(S('rock_3', -8), 60), .35, -4), (filt(S('quake_0', -6, (0, 3)), hi=300), 0, 0), (S('gravel_1', -4), .7, -10))[:int(3.4 * SR)], VALLEY, -18), .002, 1.3)]
 def tones(seq, room=-9, tail=.2): return wet(lay(*[(pan(S(f'{i}_{n}'), p), t, g) for i, n, t, g, p in seq], tail=tail), HALL, room)
 def amber(): return [fade(tones([('marimba', a, 0, -2, 0), ('harp', b, .06, -5, .1)], -15)[:int(1.1 * SR)], 0, .6) for a, b in [('D5', 'A5')]]
 def ring(): return [fade(lay((filt(S('wair_0', 0), 200), 0, -3), (tones([('harp', 'A4', .0, -6, -.3), ('harp', 'D5', .07, -5, 0), ('harp', 'E5', .14, -5, .2), ('harp', 'A5', .21, -4, .3)], -9), .08, 0))[:int(2 * SR)], .005, .9)]
@@ -198,11 +220,18 @@ def fork(): return [fade(lay((filt(S('tom_0', -4), hi=900), 0, -1), (filt(S('tom
 def win(): return [fade(lay((tones([('felt_piano', 'D3', 0, -5, 0), ('felt_piano', 'A3', 0, -6, 0), ('harp', 'D4', .0, -4, -.2), ('harp', 'F4', .25, -4, -.1), ('harp', 'A4', .5, -4, 0), ('harp', 'C5', .75, -4, .1),
     ('felt_piano', 'F3', 1.1, -5, 0), ('felt_piano', 'C4', 1.1, -6, 0), ('harp', 'E5', 1.1, -3, .2), ('felt_piano', 'G3', 2.0, -5, 0), ('felt_piano', 'D4', 2.0, -5, 0), ('harp', 'D5', 2.0, -3, 0),
     ('felt_piano', 'D3', 2.9, -3, 0), ('felt_piano', 'A3', 2.9, -4, 0), ('felt_piano', 'E4', 2.9, -6, 0), ('harp', 'D5', 2.9, -3, -.1), ('harp', 'A5', 3.0, -2, .2)], -6, 1), 0, 0), (filt(S('timp_0', -5), hi=400), 0, -10), (filt(S('timp_0', -5), hi=400), 2.9, -7), (filt(S('tamtam_0', -2), hi=2500), 2.9, -17))[:int(7 * SR)], 0, 2.5)]
+# Coins, food, walls that break, steam. Stems: earshot coin/drop, coins/floor, apple/bite, ice/crack, break/crate, steam_engine/chuff, ice_skate/glide.
+def coin(): return [fade(lay((filt(S(f'coin_drop_{i}', p), 500), 0, -2), (tones([('marimba', 'A5', 0, -9, 0)], -18)[:int(.5 * SR)], 0, -6))[:int(.42 * SR)], .001, .26) for i, p in [(0, 1), (1, 0), (2, 2)]]
+def coins(): return [fade(S('coins_all'), .002, .4)]
+def eat(): return [fade(lay((filt(S(f'bite_{i}', -5), 90, 7000), 0, 0), (filt(S('tock_0', -9), 60, 900), .02, -7)), .002, .15) for i in (1, 2)]
+def icebreak(): return [fade(lay((S(f'icebreak_{i}', -5), 0, 0), (filt(S(f'icebreak_{3 - i}', -12), 40), .05, -3), (filt(S('rock_1', -6), 60, 2500), .02, -6)), .001, .5) for i in (1, 2)]
+def timber(): return [fade(lay((S(f'timber_{i}', -6), 0, 0), (filt(S(f'timber_{3 - i}', -11), 40), .06, -2), (filt(S('treefall_0', -4, (0, 1.6)), 60), 0, -5)), .001, .5) for i in (1, 2)]
+def steam(): return [fade(filt(S('steam_0', -3), 120), .02, .8)]
 def ui_move(): return [fade(filt(S('tock_0', -2), 150, 5000), .001, .05)]
 def ui_ok(): return [fade(lay((filt(S('hollow_0', -3), 100, 5000), 0, 0), (S('marimba_D4'), .01, -7), (S('marimba_A4'), .07, -9))[:int(.7 * SR)], .001, .4)]
 SHOTS = dict(flap=(-23, flap), creak=(-32, creak), footstep=(-23, footstep), jump=(-22, jump), land=(-19, land), hit=(-17, hit), amber=(-23, amber), ring=(-21, ring), discover=(-19, discover), roar_big=(-14, roar_big), roar_small=(-18, roar_small),
-             bellow=(-16, bellow), screech=(-18, screech), splash=(-19, splash), rockfall=(-17, rockfall), ui_move=(-28, ui_move), ui_ok=(-24, ui_ok), fork=(-20, fork), win=(-18, win))
-BED_LUFS = dict(wind_rush=-24, water=-24, music=-24)
+             bellow=(-16, bellow), screech=(-18, screech), splash=(-19, splash), rockfall=(-17, rockfall), blast=(-15, blast), crack=(-16, crack), ui_move=(-28, ui_move), coin=(-25, coin), coins=(-18, coins), eat=(-19, eat), icebreak=(-15, icebreak), timber=(-16, timber), steam=(-18, steam), ui_ok=(-24, ui_ok), fork=(-20, fork), win=(-18, win))
+BED_LUFS = dict(wind_rush=-24, ice_slide=-22, water=-24, music=-24)
 
 # ---------- level + write ----------
 def loud(x):   # K-weighted level: whole signal for loops, loudest 400 ms for one-shots

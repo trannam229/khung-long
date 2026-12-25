@@ -4,6 +4,7 @@ import sys
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
 from lib import *
+import sea
 
 S = 1024
 OUT = ROOT + '/public/models/flora/'
@@ -114,9 +115,10 @@ def pack(names):
         'bark_fiber': fiber,
         'boulder': lambda: scan('boulder_01'), 'moss1': lambda: scan('rock_moss_set_01', arm='rough', sat=.55), 'moss2': lambda: scan('rock_moss_set_02', arm='rough', sat=.65),
         'log_a': lambda: scan('dead_tree_trunk_02'), 'log_b': lambda: scan('dead_tree_trunk'), 'stump': lambda: scan('tree_stump_01'),
-        'root': lambda: scan('root_cluster_01'), 'dry': lambda: scan('namaqualand_cliff_01'),
+        'root': lambda: scan('root_cluster_01'), 'dry': lambda: scan('namaqualand_cliff_01'), 'coral': sea.coral,
     }
     for n in names or LAYERS:
+        if n == 'leaf_sea': sea.leaf_sea()
         if n in J: put(n, *J[n]()); continue
         if n == 'leaf_big':
             c = np.zeros((S, S, 3)); nn = c.copy(); a = np.zeros((S, S)); H = S // 2

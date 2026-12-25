@@ -58,7 +58,7 @@ GLBs `public/models/dino/<species>.glb` (15-30 k tris, 2048 textures: base colou
 export async function loadDinos(renderer, ids, onProgress) -> dinos
 dinos.spawn(id) -> d             // pooled SkeletonUtils clone
 d.object; d.play(clip, { fade = 0.3, rate = 1 }); d.update(dt, camera) /* LOD + throttled mixer at distance */; d.release(); d.meta
-dinos.mount() -> { object, pov, play(clip, opts), update(dt, { bank, pitch, flap, lean }) }
+dinos.mount(id = 'mount') -> { object, pov, play(clip, opts), strike(kind, secs), update(dt, { bank, pitch, flap, lean }) }
 ```
 Skin material: baked maps + tiling micro-scale detail normal, soft rim, slight subsurface through wing membranes.
 
@@ -73,22 +73,23 @@ pose.landmarks   // last smoothed 33 landmarks or null, for the HUD skeleton
 MediaPipe PoseLandmarker in a Worker (wasm files copied to `public/pose/wasm/`, model `public/pose/pose_landmarker_lite.task`), video frames never leave the device. The recogniser is a pure module (`src/pose/gestures.js`) tested in node with synthetic landmark sequences. Must work standing (full body or knees up) and seated (upper body only), for adults and children, with one-euro smoothing and < 120 ms added latency. `src/pose/keyboard.js` produces the same input object: arrows/WASD steer + lift, Space jump/flap, Shift or S duck, G glide, Enter confirm. The largest person in frame plays.
 
 ### game: `src/main.js`, `src/game/**`, `index.html` (canvas + mounting points), `test/game.test.js`, `dev/game.html`
-State machine `boot -> menu -> calibrate -> ride -> fork -> transition -> ... -> results`, player physics (run, jump, duck, take-off, flap, glide, dive, updrafts), chase of the mount rig and camera, obstacles, collisions, amber pickups, wind rings, dinosaur spawning/AI, species discovery, scoring, save in localStorage, adaptive resolution. Pure physics/collision/route logic in modules without three imports where possible, tested in node.
-Modes: `explore` (no damage, for small children) and `challenge` (3 lives, combo, stars).
+State machine `boot -> menu -> calibrate -> ride -> fork -> transition -> ... -> results`, player physics (run, jump, duck, take-off, flap, glide, dive, updrafts), chase of the mount rig and camera, obstacles, collisions, coins, food, wind rings, dinosaur spawning/AI, species discovery, scoring, save in localStorage, adaptive resolution. Pure physics/collision/route logic in modules without three imports where possible, tested in node.
+Modes (`rules.MODES`): `explore` = Phiêu lưu (three hearts counted in halves, dangers, stars, unlocks regions on arrival) and `endless` = Bất tận (no damage, coins for everything, open regions only). Food, prey, rammed walls and wind rings go through `rules.feed` / `addRing`: half a heart, or coins when nothing is missing. Coins buy mounts and coats (`rules.buy`, `rules.wear`; prices in `src/mounts.js`, `src/skins.js`).
+Between rides the state is `menu`: `src/game/garden.js` shows the mounts around the lake of the `garden` leg (`src/world/garden.js`); the page tells it what to look at with `ui:look`.
 Debug hooks for automated checks: URL params `?autostart=1&biome=<id>&s=<metres>&mode=run|fly&bot=1&quality=high&nocam=1&mute=1` and `window.__game = { state, player, leg, stats(), warp(s), setInput(partial) }`; `window.__ready = true` when the first leg is on screen.
 
 ### ui: `src/ui/**` , `dev/ui.html`
 ```js
 export function createUI(root) -> ui
-ui.show(screen, data)   // 'loading' {progress,label} | 'menu' {save} | 'calibrate' {step} | 'ride' | 'pause' | 'results' {...} | 'map' {save} | 'album' {save}
-ui.hud(state)           // per frame, cheap: { score, amber, lives, mode, s, length, speed, altitude, biomeName, combo }
+ui.show(screen, data)   // 'loading' {progress,label} | 'menu' {save} | 'setup' | 'garden' | 'calibrate' {step} | 'ride' | 'pause' | 'results' {...} | 'map' {save} | 'album' {save}
+ui.hud(state)           // per frame, cheap: { score, coins, lives, mode, s, length, speed, altitude, biomeName, combo }
 ui.species(id)          // cinematic name card as in the reel
 ui.prompt(kind)         // 'jump'|'duck'|'flap'|'glide'|'left'|'right'|null : pictogram + one word
 ui.fork(left, right, lean)  // two biome cards, lean -1..1 fills the chosen side
 ui.camera(video, input, landmarks) // small mirrored preview with skeleton
 ui.toast(text)
 ```
-UI actions are emitted on the bus as `ui:start {mode: 'explore'|'endless'|'challenge', control:'camera'|'keyboard', seated, start: biomeId}`, `ui:pause`, `ui:resume`, `ui:quit`, `ui:again`, `ui:volume {v}`, `ui:recalibrate`. Readable from 2-3 m away, usable by keyboard, `prefers-reduced-motion` honoured, WCAG AA contrast.
+UI actions are emitted on the bus as `ui:start {mode: 'explore'|'endless', control:'camera'|'keyboard', seated, start: biomeId, mount}`, `ui:look {mount, skin, where: 'menu'|'garden'|'all'}`, `ui:buy {mount, skin}`, `ui:wear {mount, skin}`, `ui:pause`, `ui:resume`, `ui:quit`, `ui:again`, `ui:volume {v}`, `ui:recalibrate`. Readable from 2-3 m away, usable by keyboard, `prefers-reduced-motion` honoured, WCAG AA contrast.
 
 ### audio: `src/audio/**`, `public/audio/**`, `dev/audio.html`
 Made with the `earshot` skill. `createAudio() -> audio`; `audio.unlock()`, `audio.setBiome(id)`, `audio.update(dt, { speed, airborne, altitude, wingPhase, nearWater })`, `audio.play(name, { pan, gain, rate })`, `audio.setVolume(v)`. Names: `flap`, `footstep`, `jump`, `land`, `hit`, `amber`, `ring`, `discover`, `roar_big`, `roar_small`, `bellow`, `screech`, `splash`, `rockfall`, `ui_move`, `ui_ok`, `fork`, `win`.
@@ -97,10 +98,13 @@ Made with the `earshot` skill. `createAudio() -> audio`; `audio.unlock()`, `audi
 `src/telemetry.js` listens to `ui:start`, `ui:screen`, `pose:off`, `game:leg`, `game:results` and reads `window.__game` (`run`, `save.biomes|mounts|skins|runs`, `stage.mount`, `stats().fps`): keep these names, or change them there too. `run` must be a new object for every ride and be set before the first `game:leg`. `server/stats.js` defines every number; a new game mode has to be added to `clean()`.
 
 ## Events (`src/bus.js`)
-`game:hit {kind}`, `game:amber {n}`, `game:ring`, `game:jump`, `game:land`, `game:flap`, `game:species {id, first}`, `game:leg {id}`, `game:fork {left,right}`, `game:results {...}`, `ui:*` above.
+`game:hit {kind}`, `game:coin {n}`, `game:fed {kind, got}`, `game:ring`, `game:jump`, `game:land`, `game:flap`, `game:species {id, first}`, `game:leg {id}`, `game:fork {left,right}`, `game:results {...}`, `ui:*` above.
 
 ## Route graph
 A ride has 4 legs (`LEGS`): the region picked in the menu, then three forks, then the nest. Each fork offers two random regions the ride has not been to (`rules.forkChoices`). Mode `endless` has no nest: forks go on for ever, never back to one of the last four regions. Leaning at the fork chooses. Map and album fill in as the player explores.
+
+## Mounts and skills
+`src/mounts.js` is the one table: which region gives which mount, where it can go (`land`, `air`, `sea`), its model (`mount`, `mount_*`, or `ride_<species>` = species + `<species>_gear.glb`), its skill. A region is unlocked once visited; `mountsFor(region)`, `owned(save, id)` and `mountIn(region, want, save)` decide what may be ridden. Bringing both hands together (key `E`) starts the skill; `src/game/skill.js` runs it.
 
 ## Stages (added after the first integrated run)
 Finding: in the real game dinosaurs were mostly invisible: hidden behind trees or 60+ m away, while the name card still appeared. Dinosaurs are the point of the game. Rule: at any moment of a leg outside the mist, at least one dinosaur is clearly readable on screen, and every ~8 s one fills at least a quarter of the screen height.

@@ -1,18 +1,22 @@
 // HTML overlay: menu, calibration + gesture tutorial, ride HUD, fork, pause, results, map, album. All text Vietnamese.
 import './ui.css';
 import { BIOMES, SPECIES, START } from '../biomes.js';
+import { MOUNTS, unlocked, owned, mountsFor, mountIn } from '../mounts.js';
+import { SKINS } from '../skins.js';
 import { emit, on } from '../bus.js';
-import { PICTO, ICON, biomePic, speciesPic } from './art.js';
+import { PICTO, ICON, biomePic, speciesPic, mountPic } from './art.js';
 import { drawCamera } from './skeleton.js';
 import { contours } from './contours.js';
 
 const NEST = 'Tổ Dực Long';
 const num = new Intl.NumberFormat('vi-VN');
 const km = new Intl.NumberFormat('vi-VN', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+const MODE = { explore: ['Phiêu lưu', 'Ba trái tim, nhiều hiểm nguy. Tới vùng mới là mở khóa bản đồ.'], endless: ['Bất tận', 'Thong thả ngắm cảnh và gom xu cổ, không mất tim.'] };
+const GO = { land: 'Trên cạn', air: 'Trên trời', sea: 'Dưới nước' }, RIDES = Object.keys(MOUNTS).sort((a, b) => MOUNTS[a].price - MOUNTS[b].price);
 const LANDS = Object.keys(BIOMES), KINDS = Object.keys(SPECIES);
 
-const KEY = { jump: 'Space', duck: 'Shift', flap: 'Space', glide: 'G', left: '←', right: '→' };
-const PROMPT = { jump: 'Nhảy', duck: 'Cúi', flap: 'Đập cánh', glide: 'Lượn', left: 'Nghiêng trái', right: 'Nghiêng phải' };
+const KEY = { skill: 'E', jump: 'Space', duck: 'Shift', flap: 'Space', glide: 'G', left: '←', right: '→' };
+const PROMPT = { skill: 'Chụm hai tay', jump: 'Nhảy', duck: 'Cúi', flap: 'Đập cánh', glide: 'Lượn', left: 'Nghiêng trái', right: 'Nghiêng phải' };
 const CAL = {
   camera: ['stand', 'Cho phép dùng camera', 'Bấm “Cho phép” khi trình duyệt hỏi. Hình ảnh chỉ được xử lý ngay trên máy này, không gửi đi đâu.'],
   stand: ['stand', 'Đứng vào giữa khung', 'Lùi lại chừng hai mét, để thấy từ đầu tới gối. Người đứng giữa sẽ cầm lái.', 'Ngồi vào giữa khung', 'Để camera thấy rõ đầu, vai và hai tay.'],
@@ -27,10 +31,11 @@ const LESSONS = [
   ['duck', 'Cúi xuống', 'Chui qua cành cây thấp.', (i) => +i.duck],
   ['flap', 'Đập cánh', 'Giơ hai tay lên rồi quạt mạnh xuống, ba lần.', (i, m) => (i.flap - (m.f ??= i.flap)) / 3],
   ['glide', 'Lượn', 'Dang thẳng hai tay và giữ yên. Nâng tay để bay lên, hạ tay để bay xuống.', (i, m, dt) => { m.g = i.glide ? (m.g ?? 0) + dt : 0; return m.g / 1.2; }],
+  ['skill', 'Chụm hai tay', 'Đưa hai bàn tay chạm nhau trước ngực để thú cưỡi tung kỹ năng.', (i, m) => i.clasp - (m.c ??= i.clasp)],
 ];
 const HINT = {
   steer: 'Đứng nguyên chân, ngả cả vai và đầu sang một bên.', jump: 'Bật cao hơn một chút, cả hai chân rời đất.', rise: 'Giơ vụt hai tay lên trời.', duck: 'Khuỵu gối xuống thật thấp.',
-  flap: 'Đưa hai tay lên quá vai, rồi quạt mạnh xuống hai bên.', glide: 'Dang tay ngang vai như máy bay, đứng yên.',
+  flap: 'Đưa hai tay lên quá vai, rồi quạt mạnh xuống hai bên.', glide: 'Dang tay ngang vai như máy bay, đứng yên.', skill: 'Hai tay ngang ngực, để hai bàn tay chạm hẳn vào nhau.',
 };
 
 export function createUI(root) {
@@ -39,33 +44,45 @@ export function createUI(root) {
   <section class="scr load" data-s="loading" hidden><div class="load-in"><p class="load-t" id="load-l"></p><progress max="1" value="0" aria-labelledby="load-l"></progress></div></section>
 
   <section class="scr menu" data-s="menu" hidden>
-    <form class="menu-in" id="menu-f">
-      <h1>Cưỡi <br>Khủng Long</h1>
-      <fieldset class="modes"><legend class="vh">Kiểu chơi</legend>
-        <label><input type="radio" name="mode" value="explore" checked><b>Phiêu lưu</b><span>Bốn vùng đất, không sợ va chạm</span></label>
-        <label><input type="radio" name="mode" value="endless"><b>Bất tận</b><span>Bay mãi, không bao giờ chết</span></label>
-        <label><input type="radio" name="mode" value="challenge"><b>Thử thách</b><span>Có ba mạng, tính điểm và sao</span></label>
-      </fieldset>
+    <div class="menu-in"><h1>Cưỡi <br>Khủng Long</h1>
+      <nav aria-label="Menu chính"><ul class="list" role="list">
+        <li class="main"><button type="button" data-mode="explore" data-first><b>${MODE.explore[0]}</b><span>${MODE.explore[1]}</span></button></li>
+        <li class="main"><button type="button" data-mode="endless"><b>${MODE.endless[0]}</b><span>${MODE.endless[1]}</span></button></li>
+        <li><button type="button" data-go="garden"><b>Vườn thú cưỡi</b><span data-f="rides"></span></button></li>
+        <li><button type="button" data-go="map"><b>Bản đồ</b><span data-f="lands"></span></button></li>
+        <li><button type="button" data-go="album"><b>Bộ sưu tập</b><span data-f="kinds"></span></button></li>
+      </ul></nav></div>
+  </section>
+
+  <section class="scr menu setup" data-s="setup" hidden>
+    <form class="menu-in" id="menu-f"><input type="hidden" name="mode" value="explore">
+      <header><button type="button" class="txt back" data-back>${ICON.arrow}Về trại</button><h2 data-f="modet"></h2><p data-f="moded"></p></header>
+      <fieldset class="lands"><legend>Xuất phát từ</legend><div class="lands-in" data-f="picks"></div></fieldset>
+      <fieldset class="rides"><legend>Thú cưỡi</legend><div class="rides-in" data-f="ridepicks"></div><p class="does" data-f="does" aria-live="polite"></p></fieldset>
       <div class="opts">
         <fieldset class="seg"><legend>Điều khiển</legend>
           <label><input type="radio" name="control" value="camera" checked><span>${ICON.camera}Camera</span></label><label><input type="radio" name="control" value="keyboard"><span>${ICON.keys}Bàn phím</span></label></fieldset>
         <fieldset class="seg cam-only"><legend>Tư thế</legend>
           <label><input type="radio" name="pos" value="stand" checked><span>Đứng</span></label><label><input type="radio" name="pos" value="seated"><span>Ngồi</span></label></fieldset>
-        <label class="chk cam-only"><input type="checkbox" name="learn" checked><span>Tập động tác trước khi bay</span></label>
+        <label class="chk cam-only"><input type="checkbox" name="learn" checked><span>Tập động tác</span></label>
       </div>
-      <button class="go" type="submit">Xuất phát</button>
-      <p class="note cam-only">Hình ảnh chỉ được xử lý ngay trên máy này, không lưu và không gửi đi đâu.</p>
-      <p class="note key-only"><span><kbd>←</kbd><kbd>→</kbd> rẽ</span> <span><kbd>↑</kbd><kbd>↓</kbd> lên, xuống</span> <span><kbd>Space</kbd> nhảy, đập cánh</span> <span><kbd>Shift</kbd> cúi</span> <span><kbd>G</kbd> lượn</span> <span><kbd>Esc</kbd> tạm dừng</span></p>
+      <div class="start"><button class="go" type="submit">Xuất phát</button>
+        <p class="note cam-only">Hình ảnh chỉ được xử lý ngay trên máy này, không lưu và không gửi đi đâu.</p>
+        <p class="note key-only"><span><kbd>←</kbd><kbd>→</kbd> rẽ</span> <span><kbd>↑</kbd><kbd>↓</kbd> lên, xuống</span> <span><kbd>Space</kbd> nhảy, đập cánh</span> <span><kbd>Shift</kbd> cúi</span> <span><kbd>G</kbd> lượn</span> <span><kbd>E</kbd> kỹ năng</span> <span><kbd>Esc</kbd> tạm dừng</span></p></div>
     </form>
-    <fieldset class="lands" form="menu-f"><legend>Xuất phát từ</legend><div class="lands-in">
-      ${LANDS.map((id) => `<label><input type="radio" name="start" value="${id}" form="menu-f"${id === START ? ' checked' : ''}>${biomePic(id)}<span>${BIOMES[id].name}</span></label>`).join('')}
-    </div></fieldset>
-    <nav class="menu-nav" aria-label="Sổ hành trình">
-      <button type="button" data-go="map"><b>Bản đồ</b><span data-f="lands"></span></button>
-      <button type="button" data-go="album"><b>Bộ sưu tập</b><span data-f="kinds"></span></button>
-      <label class="vol">${ICON.sound}<span class="vh">Âm lượng</span><input type="range" min="0" max="1" step="0.05" data-vol></label>
-    </nav>
   </section>
+
+  <section class="scr menu shop" data-s="garden" hidden>
+    <div class="menu-in">
+      <header><button type="button" class="txt back" data-back>${ICON.arrow}Về trại</button><button type="button" class="txt" data-all aria-pressed="false">Toàn cảnh vườn</button></header>
+      <div aria-live="polite"><p class="la" lang="la" data-f="gla"></p><h2 data-f="gname"></h2><ul class="tags" role="list" data-f="gtags"></ul><p class="does" data-f="gdoes"></p></div>
+      <fieldset class="coats"><legend>Bộ da</legend><div data-f="coats"></div></fieldset>
+      <p class="acts"><button type="button" class="go" data-buy></button><button type="button" class="txt" data-ride>Cưỡi con này</button></p>
+    </div>
+    <fieldset class="strip"><legend class="vh">Chọn thú cưỡi để xem</legend><div data-f="strip"></div></fieldset>
+  </section>
+
+  <div class="top" hidden><p class="purse">${ICON.coin}<b data-f="purse">0</b><span>xu cổ</span></p><label class="vol">${ICON.sound}<span class="vh">Âm lượng</span><input type="range" min="0" max="1" step="0.05" data-vol></label></div>
 
   <section class="scr cal" data-s="calibrate" tabindex="-1" hidden>
     <div class="cal-in" aria-live="polite"><div class="sign" data-f="calp"></div><div><h2 data-f="calt"></h2><p data-f="cald"></p><button type="button" class="go near" data-act="near" hidden>Cứ chơi ở đây</button></div></div>
@@ -75,11 +92,12 @@ export function createUI(root) {
 
   <section class="scr hud" data-s="ride" hidden>
     <div class="way"><span data-f="biome"></span><div class="line"><i class="done"></i><i class="fork"></i><b class="me">${ICON.ptero}</b></div></div>
-    <p class="amber">${ICON.amber}<b data-f="amber">0</b><span class="vh">hổ phách</span></p>
-    <p class="lives" hidden><span class="vh" data-f="livest"></span>${ICON.egg.repeat(3)}</p>
+    <p class="amber">${ICON.coin}<b data-f="amber">0</b><span class="vh">xu cổ</span></p>
+    <p class="lives" hidden><span class="vh" data-f="livest"></span>${ICON.heart.repeat(3)}</p>
     <p class="score" hidden><b data-f="score">0</b><span data-f="combo"></span></p>
     <p class="alt"><i></i><b data-f="alt">0</b><span>mét</span></p>
     <button type="button" class="pause" data-act="pause" aria-label="Tạm dừng">${ICON.pause}</button>
+    <button type="button" class="skill" data-act="skill" hidden><progress max="100" value="0" aria-label="Sức mạnh"></progress><i>${PICTO.skill}</i><b data-f="skill"></b></button>
   </section>
 
   <div class="species" hidden><p class="n"></p><p class="l" lang="la"></p></div>
@@ -97,7 +115,7 @@ export function createUI(root) {
   <div class="count" role="status" hidden><b></b><span></span></div>
 
   <dialog class="pau" aria-labelledby="pau-h"><h1 id="pau-h">Tạm dừng</h1>
-    <button type="button" class="go" data-act="resume" autofocus>Bay tiếp</button>
+    <button type="button" class="go" data-act="resume" autofocus>Đi tiếp</button>
     <button type="button" class="txt" data-act="recalibrate">Căn lại tư thế</button>
     <p class="pau-n" role="status" hidden></p>
     <button type="button" class="txt" data-act="quit">Về trại</button>
@@ -105,8 +123,8 @@ export function createUI(root) {
   </dialog>`;
 
   const $ = (s) => root.querySelector(s), F = Object.fromEntries([...root.querySelectorAll('[data-f]')].map((e) => [e.dataset.f, e]));
-  const screens = Object.fromEntries([...root.querySelectorAll('.scr')].map((e) => [e.dataset.s, e])), form = $('form'), dlg = $('dialog'), cam = $('.cam'), g = cam.getContext('2d');
-  const el = { line: $('.line'), me: $('.me'), done: $('.done'), lives: $('.lives'), eggs: [...root.querySelectorAll('.lives .ic')], score: $('.score'), alt: $('.alt'), altBar: $('.alt i'), amber: $('.amber'), species: $('.species'), away: $('.away'), prompt: $('.prompt'), forks: $('.forks'), fk: [...root.querySelectorAll('.fk')], toast: $('.toast'), count: $('.count'), pauNote: $('.pau-n'), near: $('.near'), load: $('.load progress'), loadText: $('.load-t'), lessons: $('.lessons'), skip: $('[data-act=skip]') };
+  const screens = Object.fromEntries([...root.querySelectorAll('.scr')].map((e) => [e.dataset.s, e])), form = $('#menu-f'), dlg = $('dialog'), cam = $('.cam'), g = cam.getContext('2d');
+  const el = { line: $('.line'), me: $('.me'), done: $('.done'), lives: $('.lives'), eggs: [...root.querySelectorAll('.lives .ic')], score: $('.score'), alt: $('.alt'), altBar: $('.alt i'), amber: $('.amber'), species: $('.species'), away: $('.away'), prompt: $('.prompt'), forks: $('.forks'), fk: [...root.querySelectorAll('.fk')], toast: $('.toast'), count: $('.count'), pauNote: $('.pau-n'), near: $('.near'), top: $('.top'), all: $('[data-all]'), buy: $('[data-buy]'), rideIt: $('[data-ride]'), load: $('.load progress'), loadText: $('.load-t'), lessons: $('.lessons'), skip: $('[data-act=skip]'), skill: $('.skill'), ring: $('.skill progress') };
   const text = (e, v) => { if (e.textContent !== v) e.textContent = v; };
   const sound = (name) => emit('ui:sound', { name });
   let store = null; try { store = localStorage; store.getItem('x'); } catch { store = null; }
@@ -119,9 +137,11 @@ export function createUI(root) {
     if (data.save) save = data.save;
     if (name === 'loading') { text(el.loadText, data.label ?? 'Đang tải'); el.load.value = data.progress ?? 0; if (screen === name) return; contours(screens.loading, 3); }
     if (name === 'menu') { setControl(form.elements.control.value); held = ''; fillMenu(); }
+    if (name === 'setup') fillPicks(); if (name === 'garden') fillShop(wanted.mount && owned(save, wanted.mount) ? wanted.mount : riding());
+    el.top.hidden = !['menu', 'setup', 'garden'].includes(name); text(F.purse, num.format(save.coins ?? 0));
     if (name === 'calibrate') calibrate(data.step);
     if (name !== screen) { stopCount(); el.away.hidden = true; if (name === 'calibrate') el.toast.classList.remove('on'); }
-    if (name === 'menu' && control === 'camera') warm();
+    if (name === 'setup' && control === 'camera') warm();
     if (name === 'results' && fresh) fillResults(data); // back from the map or album: the page is still there
     if (name === 'map') fillMap();
     if (name === 'album') fillAlbum();
@@ -131,8 +151,8 @@ export function createUI(root) {
     for (const [k, e] of Object.entries(screens)) e.hidden = k !== under;
     if (name !== 'ride' && name !== 'pause') { el.prompt.hidden = true; el.forks.hidden = true; el.species.hidden = true; }
     cam.hidden = name !== 'calibrate'; cam.classList.toggle('big', name === 'calibrate');
-    screen = name; emit('ui:screen', { name });
-    if (name === 'pause') { openedAt = performance.now(); dlg.querySelector('[data-act=quit]').textContent = form.elements.mode.value === 'endless' ? 'Kết thúc chuyến bay' : 'Về trại'; dlg.querySelector('[data-act=recalibrate]').hidden = control !== 'camera'; el.pauNote.hidden = !held; if (held) takeOver(); dlg.showModal(); }
+    screen = name; emit('ui:screen', { name }); if (!el.top.hidden) look();
+    if (name === 'pause') { openedAt = performance.now(); dlg.querySelector('[data-act=quit]').textContent = form.elements.mode.value === 'endless' ? 'Kết thúc chuyến đi' : 'Về trại'; dlg.querySelector('[data-act=recalibrate]').hidden = control !== 'camera'; el.pauNote.hidden = !held; if (held) takeOver(); dlg.showModal(); }
     else if (name === 'calibrate') screens.calibrate.focus({ preventScroll: true }); // a held Enter key must not press a button here
     else if (name !== 'loading' && name !== 'ride') { const f = screens[name].querySelector('[data-first], .go, button'); f?.focus({ preventScroll: true, focusVisible: false }); }
     if (name === 'ride') document.activeElement?.blur?.();
@@ -141,19 +161,60 @@ export function createUI(root) {
     if (screen !== 'pause' || resuming) return;
     if (performance.now() - openedAt < 250) dlg.showModal(); else emit('ui:resume');
   });
-  const open = (name) => { back = screen; show(name); };
+  const open = (name) => { back = name === 'setup' || name === 'garden' ? 'menu' : screen; show(name); };
 
   function fillMenu() {
     const lands = LANDS.filter((b) => save.biomes[b]).length, kinds = KINDS.filter((k) => save.species[k]).length;
-    text(F.lands, `${lands}/${LANDS.length} vùng đất`); text(F.kinds, `${kinds}/${KINDS.length} loài`);
+    text(F.lands, `Đã mở ${LANDS.filter((b) => unlocked(save, b)).length}/${LANDS.length} vùng đất`); text(F.kinds, `Đã gặp ${kinds}/${KINDS.length} loài`); text(F.rides, `Đã có ${RIDES.filter((m) => owned(save, m)).length}/${RIDES.length} con`);
   }
+  const price = (n) => `${ICON.coin}${num.format(n)}<span class="vh"> xu cổ</span>`;
+  let wanted = {}; // remembered from the last visit
+  const startOf = () => (LANDS.includes(wanted.start) && unlocked(save, wanted.start) ? wanted.start : START), riding = () => mountIn(startOf(), wanted.mount, save);
+  // Regions the player has not reached yet are a question mark without a name; they cannot be chosen. Animals that are for sale lead to the garden.
+  function fillPicks() {
+    const mode = form.elements.mode.value, start = startOf(), ride = riding(), r = MOUNTS[ride]; text(F.modet, MODE[mode][0]); text(F.moded, MODE[mode][1]);
+    F.picks.innerHTML = LANDS.map((id) => (unlocked(save, id) ? `<label><input type="radio" name="start" value="${id}"${id === start ? ' checked' : ''}>${biomePic(id)}<span>${BIOMES[id].name}</span></label>` : '<label class="shut"><input type="radio" name="start" disabled aria-label="Chưa mở khóa"><i aria-hidden="true">?</i></label>')).join('');
+    F.ridepicks.innerHTML = RIDES.filter((m) => mountsFor(start).includes(m)).map((m) => (owned(save, m) ? `<label><input type="radio" name="mount" value="${m}"${m === ride ? ' checked' : ''}>${mountPic(m)}<span class="vh">${MOUNTS[m].name}</span></label>` : `<button type="button" data-see="${m}">${mountPic(m)}<span><span class="vh">Xem ${MOUNTS[m].name} trong vườn, giá </span>${price(MOUNTS[m].price)}</span></button>`)).join('');
+    F.does.innerHTML = `<b>${r.name}</b><span>${r.skill}: ${r.does}</span>`; centre(screens.setup);
+  }
+  // Rows that scroll: the chosen one comes into sight.
+  const centre = (host) => requestAnimationFrame(() => { for (const e of host.querySelectorAll('label :checked')) { const l = e.parentElement, box = l.parentElement; if (box.scrollWidth > box.clientWidth) box.scrollLeft = l.offsetLeft - box.offsetLeft - (box.clientWidth - l.offsetWidth) / 2; } });
+
+  // ---------- garden: look at the animals, buy them and their coats ----------
+  let seen = null, coat = 'natural', whole = false;
+  const wears = (m) => save.wear?.[m] ?? 'natural', has = (m, s) => s === 'natural' || !!save.skins?.[`${m}/${s}`], fits = (m) => LANDS.filter((b) => unlocked(save, b) && mountsFor(b).includes(m));
+  // The camera in the 3D garden follows what is chosen on the page.
+  function look() { const m = screen === 'garden' ? seen : riding(); emit('ui:look', { mount: m, skin: screen === 'garden' ? coat : wears(m), where: screen !== 'garden' ? 'menu' : whole ? 'all' : 'garden' }); }
+  const dot = (s) => (s === 'natural' ? '' : ` style="--a:${SKINS[s].a};--b:${SKINS[s].b};--c:${SKINS[s].c}"`);
+  function fillShop(m, s = wears(m)) {
+    const r = MOUNTS[m], mine = owned(save, m), short = (n) => n - (save.coins ?? 0), fresh = m !== seen; seen = m; coat = s;
+    text(F.gname, r.name); text(F.gla, r.latin); F.gdoes.innerHTML = `<b>${r.skill}</b><span>${r.does}</span>`; F.gtags.innerHTML = r.go.map((g) => `<li>${ICON[g]}${GO[g]}</li>`).join('');
+    F.coats.innerHTML = Object.keys(SKINS).map((k) => `<label class="${has(m, k) ? 'mine' : ''}"><input type="radio" name="coat" value="${k}"${k === s ? ' checked' : ''}><i class="dot ${k}"${dot(k)}></i><b>${SKINS[k].name}</b><span>${mine && k === wears(m) ? 'Đang mặc' : has(m, k) ? 'Đã có' : price(SKINS[k].price)}</span></label>`).join('');
+    F.strip.innerHTML = RIDES.map((k) => `<label class="${owned(save, k) ? 'mine' : ''}"><input type="radio" name="see" value="${k}"${k === m ? ' checked' : ''}>${mountPic(k)}<span><span class="vh">${MOUNTS[k].name}, </span>${owned(save, k) ? `${ICON.check}<span class="vh">đã có</span>` : price(MOUNTS[k].price)}</span></label>`).join('');
+    const cost = !mine ? r.price : has(m, s) ? 0 : SKINS[s].price, miss = short(cost); el.buy.hidden = !cost; el.buy.setAttribute('aria-disabled', String(miss > 0));
+    if (cost) el.buy.innerHTML = miss > 0 ? `Còn thiếu ${price(miss)}` : `${mine ? 'Mua bộ da' : 'Mua'} ${price(cost)}`;
+    el.rideIt.hidden = !mine; el.rideIt.classList.toggle('go', !cost); el.rideIt.classList.toggle('txt', !!cost); el.rideIt.setAttribute('aria-disabled', String(!fits(m).length)); text(el.rideIt, fits(m).length ? 'Cưỡi con này' : 'Chưa mở vùng nào cho con này');
+    el.all.setAttribute('aria-pressed', String(whole)); screens.garden.classList.toggle('whole', whole); text(F.purse, num.format(save.coins ?? 0)); if (fresh) centre(screens.garden);
+  }
+  screens.garden.addEventListener('change', (e) => {
+    const { name, value } = e.target; if (name !== 'see' && name !== 'coat') return; sound('ui_move'); whole = false;
+    if (name === 'see') fillShop(value); else { if (owned(save, seen) && has(seen, value)) emit('ui:wear', { mount: seen, skin: value }); fillShop(seen, value); }
+    look(); screens.garden.querySelector(`[name=${name}][value=${value}]`).focus({ preventScroll: true });
+  });
+  el.buy.addEventListener('click', () => {
+    if (el.buy.getAttribute('aria-disabled') === 'true') { toast('Nhặt thêm xu cổ trong chuyến đi rồi quay lại nhé.'); return; }
+    const mine = owned(save, seen); emit('ui:buy', mine ? { mount: seen, skin: coat } : { mount: seen }); toast(mine ? `Đã mặc ${SKINS[coat].name} cho ${MOUNTS[seen].name}` : `${MOUNTS[seen].name} đã về vườn của bạn!`); fillShop(seen, coat); look(); pulse(el.top.firstElementChild); (el.buy.hidden ? el.rideIt : el.buy).focus();
+  });
+  el.rideIt.addEventListener('click', () => { const can = fits(seen); if (!can.length) { toast('Hãy tới một vùng hợp với con này trong chế độ Phiêu lưu trước.'); return; } sound('ui_ok'); wanted.mount = seen; if (!can.includes(startOf())) wanted.start = can[0]; back = 'menu'; show('setup'); });
+  el.all.addEventListener('click', () => { sound('ui_move'); whole = !whole; fillShop(seen, coat); look(); });
   form.addEventListener('submit', (e) => {
     e.preventDefault(); const d = new FormData(form); setControl(d.get('control')); seated = d.get('pos') === 'seated';
-    store?.setItem('ckl:ui', JSON.stringify({ mode: d.get('mode'), control, pos: d.get('pos'), start: d.get('start'), learn: !!d.get('learn') }));
-    sound('ui_ok'); emit('ui:start', { mode: d.get('mode'), control, seated, start: d.get('start') });
+    store?.setItem('ckl:ui', JSON.stringify({ mode: d.get('mode'), control, pos: d.get('pos'), start: d.get('start'), mount: d.get('mount'), learn: !!d.get('learn') }));
+    sound('ui_ok'); emit('ui:start', { mode: d.get('mode'), control, seated, start: d.get('start'), mount: d.get('mount') });
   });
-  try { const p = JSON.parse(store?.getItem('ckl:ui') ?? '{}'); for (const [k, v] of Object.entries(p)) if (form.elements[k]?.length) form.elements[k].value = v; form.elements.learn.checked = p.learn !== false; } catch { /* damaged preference: defaults stay */ }
-  { const id = new URLSearchParams(location.search).get('biome'); if (BIOMES[id]) form.elements.start.value = id; } // a link to one region
+  try { const p = JSON.parse(store?.getItem('ckl:ui') ?? '{}'); wanted = { start: p.start, mount: p.mount }; if (MODE[p.mode]) form.elements.mode.value = p.mode; for (const [k, v] of Object.entries(p)) if (form.elements[k]?.length) form.elements[k].value = v; form.elements.learn.checked = p.learn !== false; } catch { /* damaged preference: defaults stay */ }
+  { const id = new URLSearchParams(location.search).get('biome'); if (BIOMES[id]) wanted.start = id; } // a link to one region
+  screens.setup.addEventListener('change', (e) => { const { name, value } = e.target; if (name !== 'start' && name !== 'mount') return; wanted[name] = value; fillPicks(); look(); screens.setup.querySelector(`[name=${name}][value=${value}]`).focus(); });
   form.addEventListener('change', () => { sound('ui_move'); setControl(form.elements.control.value); if (control === 'camera') warm(); });
   setControl(form.elements.control.value);
   // The recogniser needs seconds to load. Fetch it while the player reads the menu, after the first frames have settled.
@@ -180,12 +241,13 @@ export function createUI(root) {
   // ---------- buttons ----------
   root.addEventListener('click', (e) => {
     const b = e.target.closest('button'); if (!b) return;
-    if (b.dataset.go) { sound('ui_ok'); open(b.dataset.go); } else if (b.dataset.back !== undefined) { sound('ui_move'); const to = back; show(to); }
+    if (b.dataset.mode) { sound('ui_ok'); form.elements.mode.value = b.dataset.mode; open('setup'); } else if (b.dataset.see) { sound('ui_ok'); open('garden'); fillShop(b.dataset.see); look(); }
+    else if (b.dataset.go) { sound('ui_ok'); open(b.dataset.go); } else if (b.dataset.back !== undefined) { sound('ui_move'); const to = back; show(to); }
     else if (b.dataset.sp) { selected = b.dataset.sp; sound('ui_move'); fillAlbum(); root.querySelector(`[data-sp="${selected}"]`)?.focus(); }
     else if (b.dataset.act === 'skip') endLesson(false);
     else if (b.dataset.act) {
       const act = b.dataset.act, atScreen = control === 'camera' && e.detail > 0; // clicked by hand: the player is not on the playing spot
-      sound('ui_ok'); if (act === 'quit') endLesson(false);
+      if (act !== 'skill') sound('ui_ok'); if (act === 'quit') endLesson(false);
       if (act === 'recalibrate') countdown(pauCount, 5, 'Về chỗ chơi và đứng yên…', () => { text(el.pauNote, 'Giữ yên một chút…'); emit('ui:recalibrate'); });
       else if (atScreen && act === 'resume') { countdown(bigCount, 4, 'Về chỗ của bạn', () => emit('ui:resume')); resuming = true; dlg.close(); }
       else if (atScreen && act === 'again') countdown(bigCount, 4, 'Về chỗ của bạn', () => emit('ui:again'));
@@ -193,7 +255,7 @@ export function createUI(root) {
     }
   });
   root.addEventListener('keydown', (e) => {   // arrow keys walk through buttons on every page
-    if (e.key === 'Escape' && (screen === 'map' || screen === 'album')) { show(back); return; }
+    if (e.key === 'Escape' && ['map', 'album', 'setup', 'garden'].includes(screen)) { show(back); return; }
     const d = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key]; if (!d || e.target.matches('input')) return;
     move(d); e.preventDefault();
   });
@@ -265,15 +327,18 @@ export function createUI(root) {
   }
 
   // ---------- ride ----------
+  let told = 0; // times this visit that a charged skill was announced in words
   const old = { x: -1 };
   function hud(s) {
     const k = Math.round(1000 * Math.min(1, Math.max(0, s.s / s.length)));
     if (k !== old.k) { old.k = k; el.line.style.setProperty('--k', k / 1000); }
     if (s.biomeName !== old.biome) text(F.biome, old.biome = s.biomeName);
-    if (s.amber !== old.amber) { if (s.amber > old.amber) pulse(el.amber); F.amber.textContent = old.amber = s.amber; }
-    if (s.lives !== old.lives) { old.lives = s.lives; const on = Number.isFinite(s.lives); el.lives.hidden = el.score.hidden = !on; if (on) { el.eggs.forEach((e, i) => e.classList.toggle('lost', i >= s.lives)); pulse(el.lives); F.livest.textContent = `Còn ${s.lives} quả trứng`; } }
+    if (s.coins !== old.coins) { if (s.coins > old.coins) pulse(el.amber); F.amber.textContent = old.coins = s.coins; }
+    if (s.lives !== old.lives) { old.lives = s.lives; const on = Number.isFinite(s.lives); el.lives.hidden = el.score.hidden = !on; if (on) { el.eggs.forEach((e, i) => { e.classList.toggle('lost', i >= s.lives); e.classList.toggle('half', s.lives - i === 0.5); }); pulse(el.lives); F.livest.textContent = `Còn ${num.format(s.lives)} trái tim`; } }
     if (s.score !== old.score) { old.score = s.score; if (!el.score.hidden) F.score.textContent = num.format(s.score); }
     if (s.combo !== old.combo) { old.combo = s.combo; F.combo.textContent = s.combo > 1 ? '×' + s.combo : ''; if (s.combo > 1) pulse(F.combo); }
+    if (s.skill !== old.skill) { old.skill = s.skill; el.skill.hidden = !s.skill; if (s.skill) { text(F.skill, s.skill.skill); el.skill.setAttribute('aria-label', 'Kỹ năng ' + s.skill.skill); } }
+    const q = s.busy ? 0 : Math.floor(s.charge * 100); if (q !== old.q) { el.ring.value = q; el.ring.style.setProperty('--value', q); if (q === 100 && old.q !== undefined) { pulse(el.skill); if (told < 3) { told++; toast(control === 'camera' ? 'Chụm hai tay: ' + s.skill?.skill : 'Nhấn E: ' + s.skill?.skill); } } old.q = q; el.skill.classList.toggle('full', q === 100); }
     const alt = s.altitude > 2 ? Math.round(s.altitude) : 0;
     if (alt !== old.alt) { if (!alt !== !old.alt) el.alt.classList.toggle('on', alt > 0); old.alt = alt; F.alt.textContent = alt; el.altBar.style.setProperty('--h', Math.min(1, alt / 60).toFixed(2)); }
   }
@@ -294,7 +359,7 @@ export function createUI(root) {
     el.prompt.className = 'prompt ' + kind; el.prompt.innerHTML = `<div class="sign">${PICTO[rise ? 'rise' : kind]}${secs > 0.2 ? `<i class="ring" style="animation-duration:${secs.toFixed(2)}s"></i>` : ''}</div><b>${note ?? (rise ? 'Nhổm lên' : PROMPT[kind])}</b>${key}`; el.prompt.hidden = false;
   }
   // The player left the picture: the sign stays until somebody is there again, then three seconds are counted before `then`.
-  function away(on, then) { stopCount(); el.away.hidden = !on; if (on) el.prompt.hidden = true; else countdown(bigCount, 3, 'Bay tiếp', then); }
+  function away(on, then) { stopCount(); el.away.hidden = !on; if (on) el.prompt.hidden = true; else countdown(bigCount, 3, 'Đi tiếp', then); }
   let forkKey = '';
   function fork(left, right, lean = 0) {
     screens.ride.classList.toggle('forking', !!left);
@@ -302,13 +367,14 @@ export function createUI(root) {
     const key = left + right;
     if (key !== forkKey) {
       forkKey = key;
-      [left, right].forEach((id, i) => { const b = BIOMES[id], c = el.fk[i]; c.hidden = !b; if (!b) return; c.querySelector('.pic').innerHTML = biomePic(id); c.querySelector('b').textContent = b.name; c.querySelector('span').textContent = save.biomes[id] ? 'Đã từng ghé' : 'Chưa khám phá'; });
+      [left, right].forEach((id, i) => { const b = BIOMES[id], c = el.fk[i]; c.hidden = !b; if (!b) return; c.querySelector('.pic').innerHTML = biomePic(id); c.querySelector('b').textContent = b.name; c.querySelector('span').textContent = unlocked(save, id) ? 'Đã từng ghé' : 'Vùng đất mới'; });
       el.forks.lastElementChild.textContent = control === 'keyboard' ? 'Nhấn ← hoặc → để chọn đường' : 'Nghiêng người để chọn đường'; el.forks.hidden = false; el.prompt.hidden = el.species.hidden = true; F.say.textContent = `Ngã rẽ. Bên trái: ${BIOMES[left].name}. Bên phải: ${BIOMES[right]?.name ?? ''}`;
     }
     const k = Math.round(lean * 50) / 50; if (k === old.lean) return; old.lean = k;
     el.fk[0].style.setProperty('--k', Math.max(0, -k)); el.fk[1].style.setProperty('--k', Math.max(0, k));
     el.fk[0].classList.toggle('on', k < -0.15); el.fk[1].classList.toggle('on', k > 0.15);
   }
+  function unlock(id) { if (BIOMES[id]) toast(`Mở khóa bản đồ: ${BIOMES[id].name}`); }
   let toastTimer = 0;
   let held = '';
   const takeOver = () => { text(el.pauNote, held + ' Bạn có thể bay tiếp bằng bàn phím: mũi tên để bay, phím cách để nhảy, Shift để cúi.'); el.pauNote.hidden = false; held = ''; dlg.querySelector('[data-act=recalibrate]').hidden = true; };
@@ -320,24 +386,24 @@ export function createUI(root) {
     const route = d.route ?? [], time = Math.round(d.time ?? 0), kinds = d.species ?? [], last = route.at(-1);
     const endless = d.mode === 'endless', stops = route.slice(-5).map((id) => `<li><div class="pic">${biomePic(id)}</div><b>${BIOMES[id].name}</b></li>`).join('') + (d.finished ? `<li class="end"><div class="pic">${biomePic('nest')}</div><b>${NEST}</b></li>` : '');
     screens.results.innerHTML = `<div class="page-in">
-      <header><div><h2>${d.finished ? 'Đã về tới ' + NEST : endless ? 'Kết thúc chuyến bay' : 'Chuyến đi dừng ở đây'}</h2><p>${d.finished ? `Lộ trình ${route.length} vùng đất, ${kinds.length} loài đã gặp.` : endless ? `Đã bay qua ${route.length} vùng đất${route.length > 5 ? ', đây là năm vùng gần nhất' : ''}.` : last ? 'Bạn đã đi qua ' + BIOMES[last].name + '.' : 'Khởi hành lại nhé, đường còn dài.'}</p></div>
-      ${d.mode === 'challenge' || d.finished ? `<ul class="stars" role="list" aria-label="Sao đạt được">${(d.goals ?? []).map(([t, ok]) => `<li class="${ok ? 'on' : ''}">${ICON.star}<span>${t}</span><span class="vh">${ok ? ', đạt' : ', chưa đạt'}</span></li>`).join('')}</ul>` : ''}</header>
+      <header><div><h2>${d.finished ? 'Đã về tới ' + NEST : endless ? 'Kết thúc chuyến đi' : 'Chuyến đi dừng ở đây'}</h2><p>${d.finished ? `Lộ trình ${route.length} vùng đất, ${kinds.length} loài đã gặp.` : endless ? `Đã đi qua ${route.length} vùng đất${route.length > 5 ? ', đây là năm vùng gần nhất' : ''}.` : last ? 'Bạn đã đi qua ' + BIOMES[last].name + '.' : 'Khởi hành lại nhé, đường còn dài.'}</p></div>
+      ${d.mode === 'explore' ? `<ul class="stars" role="list" aria-label="Sao đạt được">${(d.goals ?? []).map(([t, ok]) => `<li class="${ok ? 'on' : ''}">${ICON.star}<span>${t}</span><span class="vh">${ok ? ', đạt' : ', chưa đạt'}</span></li>`).join('')}</ul>` : ''}</header>
       ${stops ? `<ol class="stops">${stops}</ol>` : ''}
-      <dl class="nums"><div><dt>Hổ phách</dt><dd>${ICON.amber}${num.format(d.amber ?? 0)}</dd></div><div><dt>Quãng đường</dt><dd>${km.format((d.distance ?? 0) / 1000)} km</dd></div><div><dt>Thời gian</dt><dd>${Math.floor(time / 60)}:${String(time % 60).padStart(2, '0')}</dd></div>
-      ${d.mode === 'challenge' ? `<div><dt>${d.record ? 'Kỷ lục mới' : 'Điểm'}</dt><dd class="${d.record ? 'rec' : ''}">${num.format(d.score ?? 0)}</dd></div>` : ''}</dl>
+      <dl class="nums"><div><dt>Xu cổ nhặt được</dt><dd>${ICON.coin}${num.format(d.coins ?? 0)}</dd></div><div><dt>Tổng số xu</dt><dd>${ICON.coin}${num.format(save.coins ?? 0)}</dd></div><div><dt>Quãng đường</dt><dd>${km.format((d.distance ?? 0) / 1000)} km</dd></div><div><dt>Thời gian</dt><dd>${Math.floor(time / 60)}:${String(time % 60).padStart(2, '0')}</dd></div>
+      ${d.mode === 'explore' ? `<div><dt>${d.record ? 'Kỷ lục mới' : 'Điểm'}</dt><dd class="${d.record ? 'rec' : ''}">${num.format(d.score ?? 0)}</dd></div>` : ''}</dl>
       ${kinds.length ? `<div class="met"><h3>Đã gặp</h3><ul>${kinds.map((k) => `<li>${speciesPic(k) ? `<img src="${speciesPic(k)}" alt="" decoding="async">` : ''}<div><b>${SPECIES[k].name}</b><br><i lang="la">${SPECIES[k].sub}</i>${save.species[k] === 1 ? '<em>Mới</em>' : ''}</div></li>`).join('')}</ul></div>` : ''}
-      <footer><button type="button" class="go" data-act="again">Bay chuyến nữa</button><button type="button" class="txt" data-go="map">Bản đồ</button><button type="button" class="txt" data-go="album">Bộ sưu tập</button><button type="button" class="txt" data-act="quit">Về trại</button></footer></div>`;
+      <footer><button type="button" class="go" data-act="again">Đi chuyến nữa</button><button type="button" class="txt" data-go="map">Bản đồ</button><button type="button" class="txt" data-go="album">Bộ sưu tập</button><button type="button" class="txt" data-act="quit">Về trại</button></footer></div>`;
     contours(screens.results, 5);
   }
 
   // ---------- map ----------
-  const POS = { jungle_river: [9, 50], banyan: [29, 26], karst_lagoon: [29, 74], red_canyon: [51, 13], savanna: [51, 49], cliff_caves: [51, 85], cloud_valley: [73, 30], volcano: [73, 70], nest: [92, 50] };
-  const POS_TALL = { jungle_river: [50, 9], banyan: [27, 27], karst_lagoon: [73, 27], red_canyon: [18, 48], savanna: [50, 48], cliff_caves: [82, 48], cloud_valley: [29, 70], volcano: [71, 70], nest: [50, 90] };
+  const POS = { jungle_river: [8, 50], banyan: [25, 28], karst_lagoon: [25, 72], red_canyon: [42, 15], savanna: [42, 50], deep_sea: [42, 85], cloud_valley: [59, 15], cliff_caves: [59, 50], polar_night: [59, 85], volcano: [76, 28], meteor_day: [76, 72], nest: [93, 50] };
+  const POS_TALL = { jungle_river: [50, 7], banyan: [27, 23], karst_lagoon: [73, 23], red_canyon: [18, 40], savanna: [50, 40], deep_sea: [82, 40], cloud_valley: [18, 58], cliff_caves: [50, 58], polar_night: [82, 58], volcano: [27, 75], meteor_day: [73, 75], nest: [50, 92] };
   function fillMap() {
     const done = Object.keys(save.routes ?? {}), flown = new Set(done.flatMap((r) => { const p = [...r.split('>'), 'nest']; return p.slice(1).map((b, i) => p[i] + '>' + b); }));
     const tall = innerHeight > innerWidth, P = tall ? POS_TALL : POS;
     const path = ([a, b]) => { const [x, y] = P[a], [u, v] = P[b]; return tall ? `M${x} ${y}C${x} ${(y + v) / 2} ${u} ${(y + v) / 2} ${u} ${v}` : `M${x} ${y}C${(x + u) / 2} ${y} ${(x + u) / 2} ${v} ${u} ${v}`; };
-    const node = (id) => { const seen = id === 'nest' ? done.length : save.biomes[id], name = id === 'nest' ? NEST : BIOMES[id].name; return `<li class="${seen ? 'seen' : ''}" style="left:${P[id][0]}%;top:${P[id][1]}%"><div class="pic">${seen ? biomePic(id) : '<span aria-hidden="true">?</span>'}</div><b>${name}</b><span>${seen ? seen + ' lần ghé' : 'Chưa khám phá'}</span></li>`; };
+    const node = (id) => { const seen = id === 'nest' ? done.length : save.biomes[id], open = id === 'nest' ? seen > 0 : unlocked(save, id), name = id === 'nest' ? (open ? NEST : '') : open ? BIOMES[id].name : ''; return `<li class="${seen ? 'seen' : ''}" style="left:${P[id][0]}%;top:${P[id][1]}%"><div class="pic">${seen || (open && id !== 'nest') ? biomePic(id) : '<span aria-hidden="true">?</span>'}</div>${name && `<b>${name}</b>`}<span>${seen ? seen + ' lần ghé' : open ? 'Chưa khám phá' : 'Chưa mở khóa'}</span></li>`; };
     screens.map.innerHTML = `<div class="page-in"><header><div><h2>Bản đồ hành trình</h2><p>${done.length ? `Đã về tổ theo ${done.length} lộ trình khác nhau.` : 'Chưa có lộ trình nào về tới tổ.'} Mỗi ngã rẽ mở ra hai vùng đất bất kỳ.</p></div><button type="button" class="txt" data-back data-first>Quay lại</button></header>
       <div class="chart"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">${[...flown].map((e) => `<path d="${path(e.split('>'))}"/>`).join('')}</svg><ul role="list">${[...LANDS, 'nest'].map(node).join('')}</ul></div></div>`;
     contours(screens.map, 11);
@@ -354,5 +420,5 @@ export function createUI(root) {
     contours(screens.album, 23);
   }
 
-  return { show, hud, species, prompt, away, fork, camera, toast, tutorial, get screen() { return screen; } };
+  return { show, hud, species, prompt, away, fork, camera, toast, tutorial, unlock, get screen() { return screen; } };
 }

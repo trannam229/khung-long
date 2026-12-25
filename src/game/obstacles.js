@@ -5,9 +5,13 @@ import { ImprovedNoise } from 'three/addons/math/ImprovedNoise.js';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { rng, lerp, clamp, smooth } from './physics.js';
 import { fallHeight, FALL_FROM, FALL_TO } from './plan.js';
-import { makeGaze } from './herd.js';
+import { makeGaze, makeBite, LENGTH } from './herd.js';
+import { BIOMES } from '../biomes.js';
 import { lavaMaterial as lavaRiver } from '../world/effects.js';
 import { towerRadius } from '../world/layout.js';
+import { snowPatch } from '../world/gfx.js';
+import * as surface from '../world/surface.js';
+import { ringTime } from './fx.js';
 
 const N = new ImprovedNoise(), noise = (x, y, z) => N.noise(x, y, z);
 const fbm = (x, y, z, o = 4) => { let a = 0.5, f = 1, v = 0; for (let i = 0; i < o; i++) { v += a * noise(x * f + i * 7.3, y * f, z * f); a *= 0.5; f *= 2.07; } return v; };
@@ -18,6 +22,7 @@ const ROCK = {
   jungle_river: ['mossy_rock', '#a9aa98', 0.85, 5], banyan: ['mossy_rock', '#9c9c8a', 0.9, 4], karst_lagoon: ['rock_face', '#cfc9b8', 0.6, 7],
   red_canyon: ['cliff_side', new THREE.Color(1.3, 1.6, 2.4), 0, 8], savanna: ['rock_face', '#fff0d2', 0, 6], cliff_caves: ['rock_face', '#bdb8aa', 0.5, 7],
   cloud_valley: ['mossy_rock', '#aeb0a4', 0.8, 6], volcano: ['cliff_side', '#4d4644', 0, 6],
+  meteor_day: ['cliff_side', '#7a6353', 0, 6], polar_night: ['rock_face', '#c9d6e4', 0, 7], deep_sea: ['rock_face', '#9fb8a8', 0.45, 6],
 };
 
 const texCache = new Map();
@@ -62,13 +67,14 @@ diffuseColor.rgb = mix(diffuseColor.rgb, texture2D(tMoss, tpY * 1.7).rgb * vec3(
   vec3 wn = normalize(vTn), g = vec3(0., nx.y, nx.x) * tpW.x + vec3(ny.x, 0., ny.y) * tpW.y + vec3(nz.x, nz.y, 0.) * tpW.z;
   normal = normalize((viewMatrix * vec4(normalize(wn + g * 1.15), 0.)).xyz); }`);
     extra.patch?.(s);
+    snowPatch(s);
   };
   m.customProgramCacheKey = () => 'tri' + (extra.key ?? '');
   matCache.set(key, m); return m;
 }
 export const rockMaterial = (biome) => triplanar(...ROCK[biome]);
 // The rider always comes from the shaded side of the wood: pale bark with deep furrows along the grain, or it is a black slab.
-const woodMaterial = () => triplanar('palm_bark', new THREE.Color(2.5, 2.3, 2.05), 0.6, 1.5, { key: 'wood', patch: (s) => {
+export const woodMaterial = () => triplanar('palm_bark', new THREE.Color(2.5, 2.3, 2.05), 0.6, 1.5, { key: 'wood', patch: (s) => {
   s.fragmentShader = s.fragmentShader.replace('void main() {', `float wdH(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5); }
 float wdN(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(wdH(i), wdH(i + vec2(1, 0)), f.x), mix(wdH(i + vec2(0, 1)), wdH(i + vec2(1, 1)), f.x), f.y); }
 void main() {`).replace('float roughnessFactor =', `{ vec2 q = vec2(vTp.x + vTp.z * .6, vTp.y + vTp.z * .5); q += vec2(.12, .05) * (vec2(wdN(q * vec2(4., 9.)), wdN(q * vec2(3., 8.) + 7.)) - .5) * 2.; float k = wdN(q * vec2(.9, 2.3) + 3.); q *= vec2(3.6, 21.); // plates longer along the trunk, cracks between them
@@ -83,7 +89,7 @@ const lavaMaterial = (flow) => triplanar('burned_ground_01', '#5a504c', 0, 3, { 
   s.fragmentShader = s.fragmentShader.replace('#include <emissivemap_fragment>', `
 { vec3 q = vTp * ${flow > 0.5 ? '.55' : '1.3'}; float n = tpS(tDiff, .8).r + tpS(tArm, .33).g * .6 + .13 * sin(q.x * 1.7 + uTime * .5 + sin(q.z * 2.3 - uTime * .35) * 1.6);
   float heat = smoothstep(${flow > 0.5 ? '.95, .35' : '.62, .38'}, n);
-  totalEmissiveRadiance += mix(vec3(.9, .06, .004), vec3(1.6, .62, .09), heat) * heat * ${flow > 0.5 ? '7.' : '4.'}; diffuseColor.rgb *= 1. - heat; }`);
+  totalEmissiveRadiance += mix(vec3(.9, .06, .004), vec3(1.6, .62, .09), heat) * heat * ${flow > 0.5 ? '7.' : flow > 0 ? '1.6' : '4.'}; diffuseColor.rgb *= 1. - heat; }`);
 } });
 
 // ---- geometry -------------------------------------------------------------
@@ -93,7 +99,7 @@ function displaced(geo, fn) {
   g.computeVertexNormals(); return g;
 }
 // Rock column with the same erosion shapes as the world's towers.
-const TOWER = { red_canyon: 'mesa', savanna: 'mesa', volcano: 'basalt', cloud_valley: 'pillar' };
+const TOWER = { red_canyon: 'mesa', savanna: 'mesa', volcano: 'basalt', meteor_day: 'basalt', cloud_valley: 'pillar' };
 function pillarGeometry(r, h, seed, kind) {
   const t = { kind, r, h, seed: seed % 97 }, rows = clamp(Math.round(h / 0.62), 24, 260), cols = clamp(Math.round(r * 9), 32, 56), pos = [], idx = [];
   for (let i = 0; i <= rows; i++) for (let j = 0; j <= cols; j++) {
@@ -179,11 +185,11 @@ function withMat(g) {
 }
 const mesh = (geo, mat) => { const m = new THREE.Mesh(geo, mat); m.castShadow = m.receiveShadow = true; m.userData.own = true; return m; };
 
-export async function buildObstacles(plan, env, biomeId, { flora, dinos, root, slice, leg }) {
+export async function buildObstacles(plan, env, biomeId, { flora, dinos, root, slice, leg, doom }) {
   // Standing rock uses the same shader as the world's cliffs; tumbling rock needs the rotation-aware one.
   const loose = rockMaterial(biomeId), rock = leg._?.owned?.find((m) => m.customProgramCacheKey() === 'rock') ?? loose, tumble = biomeId === 'savanna' ? rock : loose; // the plain's own sandstone
   const list = [], tower = TOWER[biomeId] ?? 'karst';
-  const green = !['red_canyon', 'volcano', 'savanna'].includes(biomeId);
+  const green = !['red_canyon', 'volcano', 'savanna', 'meteor_day', 'polar_night', 'deep_sea'].includes(biomeId);
   for (const o of plan.obstacles) {
     const g = new THREE.Group(), r = rng(o.seed), R = (a, b) => lerp(a, b, r());
     g.position.set(env.cx(o.s), 0, -o.s);
@@ -235,9 +241,10 @@ export async function buildObstacles(plan, env, biomeId, { flora, dinos, root, s
       } break;
       case 'vine': for (const it of o.items) {
         const y0 = it.y0 ?? it.y + 0.6, y1 = it.y1 ?? it.y + 8.5, n = 9;
-        for (let i = 0; i < n; i++) { const v = prop(flora, 'vine'), len = (y1 - y0) * (i < 3 ? R(0.92, 1.05) : R(0.45, 0.95)), w = R(0.4, 0.75) * it.r / Math.max(0.35, Math.max(v.userData.size.x, v.userData.size.z) / 2) * 0.8; v.scale.set(w, len / v.userData.size.y, w); v.rotation.y = r() * 6.3; at(v, it.u + R(-0.8, 0.8) * it.r, y1 - len, it.ds + R(-0.5, 0.5)); }
+        for (let i = 0; i < n; i++) { if (biomeId === 'deep_sea') { const k = prop(flora, 'kelp'), u = it.u + R(-0.9, 0.9) * it.r, z = it.ds + R(-0.8, 0.8), foot = ground(u, z) - 0.3, h = (y1 - foot) * R(0.8, 1.05), w = Math.min(1.6, h / k.userData.size.y); k.scale.set(w, h / k.userData.size.y, w); k.rotation.y = r() * 6.3; at(k, u, foot, z); continue; } // a forest of kelp that grows from the floor
+          const v = prop(flora, 'vine'), len = (y1 - y0) * (i < 3 ? R(0.92, 1.05) : R(0.45, 0.95)), w = R(0.4, 0.75) * it.r / Math.max(0.35, Math.max(v.userData.size.x, v.userData.size.z) / 2) * 0.8; v.scale.set(w, len / v.userData.size.y, w); v.rotation.y = r() * 6.3; at(v, it.u + R(-0.8, 0.8) * it.r, y1 - len, it.ds + R(-0.5, 0.5)); }
       }
-        if (o.items.length) { // the limb the curtain hangs from
+        if (o.items.length && biomeId !== 'deep_sea') { // the limb the curtain hangs from
           const top = o.items[0].y1 ?? gy + 8.5, half = env.corridor(o.s).half + 5, dir = r() < 0.5 ? -1 : 1, base = ground(-dir * half, 0) - 1, pts = [V(-dir * half, base, 0), V(-dir * (half - 0.8), lerp(base, top, 0.6), 0.3), V(-dir * (half - 4), top - 0.3, 0)]; for (let k = 1; k <= 4; k++) pts.push(V(dir * lerp(4 - half, half + 4, k / 4), top + R(-0.2, 0.5) + k * 0.25, R(-0.4, 0.4)));
           const parts = [limbGeometry(pts, 0.95, 0.3, o.seed, 72, 14)], curve = new THREE.CatmullRomCurve3(pts); // the limb carries side branches and leaves, and both ends vanish in crowns
           for (let i = 0; i < 11; i++) {
@@ -287,6 +294,16 @@ export async function buildObstacles(plan, env, biomeId, { flora, dinos, root, s
         item.update = (pl, dt, fx) => { const d = o.s - pl.s; if (d < 90 && d > -5 && r() < dt * 14) fx.ember(g.position.x + R(-6, 6), gy + 0.2, -o.s + R(-1, 1)); };
         break;
       }
+      case 'meteor': for (const it of o.items) { it.axis = V(R(-1, 1), R(-1, 1), R(-1, 1)).normalize(); it.x = env.cx(o.s + it.ds) + it.u; it.z = -o.s - it.ds; it.dx = R(-14, 30) * Math.sign(it.u - o.items[0].u || 1); }
+        item.update = (p, dt, fx) => { // comes down on the line that the collision test knows (fallHeight), a little late for some of them
+          for (const it of o.items) {
+            const e = o.s - p.s + it.delay * 0.35 - 6, k = clamp((e - FALL_TO) / (100 - FALL_TO), 0, 1); if (e > 100) { it.down = false; continue; }
+            if (k > 0) { const l = Math.hypot(it.dx, 90, 60), x = it.x + it.dx * k, y = it.y + 90 * k, z = it.z - 60 * k; doom.rock(x, y, z, it.r, it.axis, k * 9); doom.tail(x, y, z, -it.dx / l, -90 / l, 60 / l, it.r, 24 * it.r, it.delay); }
+            else { doom.rock(it.x, it.y + it.r * 0.45, it.z, it.r, it.axis, 0); if (!it.down) { it.down = true; if (o.s - p.s > -5) doom.blast(it.x, it.y, it.z, it.r, true, 0.8); } if (r() < dt * 3) fx.ember(it.x, it.y + it.r, it.z); }
+          }
+        };
+        break;
+      case 'chasm': item.update = chasm(o, g, env, tumble, r, R, item); break;
       case 'log_low': {
         const it = o.items[0], W = it.w / 2, dip = env.corridor(o.s).half + 3; let x = -W; // a fallen giant: scanned trunks end to end, both ends on the banks
         while (x < W) { const m = prop(flora, r() < 0.65 ? 'log_a' : 'log_b', true), k = 2.3 * it.r / m.userData.size.y, len = m.userData.size.x * k, u = x + len / 2; m.scale.set(k * 1.15, k, k); m.rotation.y = r() < 0.5 ? Math.PI : 0; m.rotation.z = -Math.sign(u) * 0.1 * smooth(dip - 4, dip + 4, Math.abs(u)); at(m, u, it.y - it.r * 1.2 - 0.09 * Math.max(0, Math.abs(u) - dip), R(-0.2, 0.2)); x += len * 0.9; }
@@ -309,7 +326,70 @@ export async function buildObstacles(plan, env, biomeId, { flora, dinos, root, s
         g.add(mesh(mergeGeometries(parts), rock));
         break;
       }
-      case 'flock': for (const it of o.items) { const d = dinos.spawn('pteranodon'); d.play('fly', { fade: 0, rate: R(0.9, 1.15) }); d.object.scale.setScalar(R(0.75, 0.95)); g.add(d.object); it.d = d; d.object.traverse((m) => { m.castShadow = false; }); d.object.userData.air = true; }
+      case 'barrier': {
+        const it = o.items[0], W = it.w / 2, tall = it.top - it.y; item.ice = BIOMES[biomeId].swim || biomeId === 'polar_night';
+        if (item.ice) { // slabs of glacier ice side by side, the joints closed by smaller ones
+          const parts = []; if (tall > 12) { // under water: ice broken off a berg, lump on lump up to the light
+            for (let y = Math.min(it.y, ground(0, 0)), k = 0; y < it.top; y += 3.6, k++) for (let u = -W + (k % 2) * 2.4; u < W; u += 4.6) { const q = R(2.2, 4.4); parts.push(blockGeometry(o.seed + parts.length, 5).scale(q * 1.15, q * R(0.7, 1.3), q * R(0.5, 0.8)).rotateZ(R(-0.6, 0.6)).rotateY(R(-0.8, 0.8)).translate(u + R(-0.9, 0.9), y + R(-0.8, 0.8), R(-1.4, 1.2))); }
+          } else for (let u = -W, i = 0; u < W; i++) { const w = R(1.3, 2.3) * (tall > 12 ? 1.8 : 1), foot = Math.min(ground(clamp(u, -9, 9), 0), it.y + 0.5), h = tall * R(0.82, 1.08) + it.y - foot; parts.push(blockGeometry(o.seed + i, 8).scale(w * 0.78, h * 0.6, R(0.7, 1.1)).rotateZ(R(-0.07, 0.07)).rotateY(R(-0.5, 0.5)).translate(u + w / 2, foot + h * 0.42, R(-0.35, 0.35))); if (i % 2) parts.push(blockGeometry(o.seed + 60 + i, 4).scale(R(0.5, 1), R(0.5, 1.3), R(0.5, 0.9)).translate(u, foot + 0.4, R(0.7, 1.4))); u += w; }
+          g.add(mesh(mergeGeometries(parts), iceMat()));
+        } else { // storm wood: whole trunks thrown across each other, up to over the rider's head
+          for (let k = 0, y = it.y; y < it.top - 0.5; k++) { let x = -W - R(0, 3); while (x < W) { const m = prop(flora, r() < 0.5 ? 'log_a' : 'log_b', true), h = R(0.95, 1.3), q = h / m.userData.size.y, len = m.userData.size.x * q; m.scale.setScalar(q); m.rotation.set(r() * 6.3, R(-0.12, 0.12) + (r() < 0.5 ? Math.PI : 0), R(-0.1, 0.1)); m.position.y = h * 0.5; const u = x + len / 2; at(m, u, Math.max(y, ground(clamp(u, -8, 8), 0)) - 0.1, R(-0.35, 0.35) + (k % 2) * 0.4); x += len * 0.8; } y += 0.88; }
+          const parts = []; for (let i = 0; i < 11; i++) { const u = R(-W, W) * 0.8, y = lerp(it.y, it.top, R(0.2, 0.9)), side = r() < 0.5 ? -1 : 1; parts.push(limbGeometry([V(u, y, 0), V(u + R(-1, 1), y + R(0.2, 1), side * 0.9), V(u + R(-1.6, 1.6), y + R(0.5, 1.9), side * R(1.3, 2.1))], R(0.1, 0.2), 0.03, o.seed + i, 14, 8)); }
+          g.add(mesh(mergeGeometries(parts), woodMaterial())); if (green) for (let i = 0; i < 7; i++) tops.push([['fern', 'shrub'][i % 2], R(-W, W) * 0.7, null, R(-1.6, -0.9), R(0.5, 0.9)]);
+        }
+        break;
+      }
+      case 'treefall': {
+        const it = o.items[0], half = env.corridor(o.s).half, dir = r() < 0.5 ? -1 : 1, foot = -(half + 3.5), base = ground(dir * foot, 0), len = 2 * half + 13, pivot = new THREE.Group(), pts = [], parts = []; let fell = false, creak = false;
+        for (let i = 0; i <= 8; i++) { const x = (i / 8) * len; pts.push(V(dir * x, i ? Math.max(ground(clamp(dir * (foot + x), -8, 8), 0) - base + it.h * 0.45, -2) + R(-0.08, 0.08) : -0.6, R(-0.12, 0.12))); }
+        parts.push(limbGeometry(pts, it.h * 0.62, it.h * 0.24, o.seed, 80, 18)); const curve = new THREE.CatmullRomCurve3(pts);
+        for (let i = 0; i < 17; i++) { const p = curve.getPoint(lerp(0.42, 0.98, i / 16)), a = R(0.1, 3.04), l = R(1, 2.7), q = p.clone().add(V(dir * R(0.3, 1.5), Math.max(0.05, Math.sin(a) * l * (Math.abs(p.x + dir * foot) < half ? 0.35 : 1)), Math.cos(a) * l)); parts.push(limbGeometry([p, p.clone().lerp(q, 0.5).add(V(0, 0.15, 0)), q], 0.13, 0.025, o.seed + i, 12, 7)); }
+        pivot.add(mesh(mergeGeometries(parts), woodMaterial())); pivot.position.set(dir * foot, base, 0); g.add(pivot);
+        item.update = (p, dt, fx) => { // it leans, cracks, and lies across the way about 1.3 s before the rider is there
+          const d = o.s - p.s, k = clamp((74 - d) / 48, 0, 1), a = 1 - k * k * k; pivot.rotation.z = dir * a * 1.42; if (d > 90) { fell = creak = false; }
+          if (!creak && d < 72) { creak = true; fx.sound('timber', g, 0.9); }
+          if (k > 0 && k < 1 && r() < dt * 30) fx.leaf(g.position.x + dir * (foot + Math.sin(k * 1.5) * len * r()), base + Math.cos(k * 1.5) * len * r() + 1, -o.s, R(-1, 1), R(-1, 1), R(-1, 1));
+          if (!fell && k === 1) { fell = true; if (d > 0) { fx.sound('land', g, 1); fx.shake(0.45); for (let i = 0; i < 14; i++) fx.dustAt(g.position.x + lerp(-half, half, i / 13), base + 0.2, -o.s, 3, 1.5, 3); } }
+        };
+        break;
+      }
+      case 'geyser': {
+        const parts = []; for (const it of o.items) for (let i = 0; i < 9; i++) { const a = i / 9 * 6.283, q = R(0.22, 0.45); parts.push(blockGeometry(o.seed + i, 4).scale(q * 1.4, q, q).rotateY(-a).translate(env.cx(o.s + it.ds) - env.cx(o.s) + it.u + Math.cos(a) * it.r * 0.62, it.y + 0.05, -it.ds + Math.sin(a) * it.r * 0.62)); }
+        g.add(mesh(mergeGeometries(parts), tumble)); const hot = biomeId === 'volcano';
+        item.update = (p, dt, fx) => { const d = o.s - p.s; if (d > 75) { item.on = false; return; } if (d < -6) return;
+          for (const it of o.items) { const x = env.cx(o.s + it.ds) + it.u, z = -o.s - it.ds, wait = d - 52 + it.delay; if (wait > 0) { if (r() < dt * 14) fx.steam(x, it.y, z, 2, 0.5); continue; } // it puffs first, then it blows
+            if (!item.on) { item.on = true; fx.sound('steam', g, 1); fx.shake(0.25); }
+            for (let i = Math.floor(dt * 46 + r()); i > 0; i--) { fx.steam(x + R(-0.3, 0.3), it.y + 0.2, z, R(9, 15), R(0.7, 1.2)); hot ? fx.ember(x + R(-0.4, 0.4), it.y + 0.3, z) : fx.drop(x, it.y + 0.4, z, R(-1.6, 1.6), R(8, 14), R(-1.6, 1.6), 0.09); } } };
+        break;
+      }
+      case 'twister': {
+        const it = o.items[0], sea = BIOMES[biomeId].swim, h = sea ? 34 : 60, geo = new THREE.CylinderGeometry(1, 1, 1, 48, 30, true), q = geo.attributes.position; for (let i = 0; i < q.count; i++) { const k = q.getY(i) + 0.5, w = it.r * (0.32 + 0.5 * k + 1.9 * k ** 4); q.setXYZ(i, q.getX(i) * w + Math.sin(k * 5) * 1.2 * k, k * h, q.getZ(i) * w + Math.cos(k * 4) * 1.2 * k); }
+        const m = mesh(geo, item.glow = twisterMaterial(sea ? '#bfe6e2' : env.waterY != null ? '#dfe8ea' : '#cbb48e')); m.castShadow = m.receiveShadow = false; m.renderOrder = 14; g.add(m); const y0 = Math.max(it.y, sea ? -1e9 : env.waterY ?? -1e9, sea ? -1e9 : ground(clamp(it.u, -20, 20), 0) - 1);
+        item.update = (p, dt, fx) => { const d = o.s - p.s, k = clamp(d, 0, 110); const u = it.u + it.side * Math.sin(k * 0.045) * k * 0.09; m.position.set(u, y0, 0); if (d > 130 || d < -10) return; if (!item.on && d < 70) { item.on = true; fx.whoosh?.(it.side * 0.8, it.side, 3, 0.9); }
+          for (let i = Math.floor(dt * 34 + r()); i > 0; i--) { const a = r() * 6.283, k = r() ** 1.6, w = it.r * (0.4 + 0.5 * k + 1.9 * k ** 4), x = g.position.x + u + Math.cos(a) * w, z = g.position.z + Math.sin(a) * w; sea ? fx.foam(x, y0 + k * h, z, -Math.sin(a) * 4, Math.cos(a) * 4, 1.6) : env.waterY != null && k < 0.25 ? fx.steam(x, y0 + k * 8, z, R(1, 5), 2.2) : fx.dustAt(x, y0 + k * h, z, 1, 2.4, 3); }
+          for (let i = Math.floor(dt * 40 + r()); i > 0; i--) { const a = r() * 6.283, w = it.r * R(0.6, 1.5), x = g.position.x + u + Math.cos(a) * w, z = g.position.z + Math.sin(a) * w, v = 9; sea ? fx.bubble(x, y0 + R(4, 26), z, R(0.05, 0.14), 3) : env.waterY != null && r() < 0.6 ? fx.drop(x, y0 + 0.5, z, -Math.sin(a) * v, R(3, 9), Math.cos(a) * v, 0.12) : r() < 0.5 ? fx.leaf(x, y0 + R(1, 22), z, -Math.sin(a) * v, R(1, 5), Math.cos(a) * v) : fx.dustAt(x, y0 + 0.5, z, 1, 1.6, 4); } };
+        break;
+      }
+      case 'hunter': {
+        const it = o.items[0], air = o.boxes[0].y0 > gy + 1 || BIOMES[biomeId].sections.find((x) => o.s < x.to).mode === 'fly', wet = BIOMES[biomeId].swim, id = hunterOf(BIOMES[biomeId], air), d = dinos.spawn(id), big = air ? (wet ? 1.1 : 2.1) : 1.12, S = it.side, gaze = makeGaze(d.object), bite = makeBite(d); it.d = d; d.id = id; let roared = false, t = 0, was = '';
+        const act = (n, o2) => { if (was !== n) { was = n; d.play(n, o2); } };
+        d.object.scale.setScalar(big); d.object.rotation.order = 'YXZ'; g.add(d.object); d.object.userData.air = air;
+        item.update = (p, dt, fx, camera) => {
+          const s = o.s - p.s; t += dt; let open = 0; if (s > 100) roared = false;
+          if (air) { // dives in from its side, jaws first, and is through the gate when the rider gets there
+            const k = clamp(s, -50, 110), far = Math.max(0, k), u = it.u + S * (2 + far * 0.32 + Math.min(0, k) * 0.5), z = -far * 0.28 - Math.min(0, k) * 0.2, yaw = -S * 0.95 + (wet ? 0 : 0.1 * Math.sin(t)); act(wet ? 'swim' : k > 26 ? 'fly' : 'glide', { fade: 0.4, rate: wet ? 1.6 : 1.3 });
+            d.object.position.set(u, it.y + far * (wet ? 0.06 : 0.2) - 0.5, z); d.object.rotation.set(wet ? 0.1 : 0.28 * smooth(0, 60, far), yaw, S * (wet ? 0.3 : 0.4) * smooth(-10, 40, k)); open = smooth(40, 14, k) * (k > -2 ? 1 : 0); d.update(dt, camera); gaze(camera.position, yaw, 0.6, dt, 0.4);
+            if (wet && s < 60 && s > -10 && r() < dt * 24) fx.bubble(g.position.x + u, it.y, g.position.z + z, R(0.06, 0.16), 2);
+          } else { // beside the way, roars, then throws its weight across it
+            const go = smooth(44, 15, s), u = it.u + S * (LENGTH[id] * big * 0.42 + 3.4 * (1 - go)), yaw = -S * Math.PI / 2 + S * 0.3 * (1 - go); act(s > 66 ? 'idle' : s > 40 ? 'call' : go < 1 ? 'walk' : 'idle', { fade: 0.25, rate: go < 1 && s < 40 ? 1.9 : 1 });
+            d.object.position.set(u, ground(clamp(u, -20, 20), 0), 0); d.object.rotation.set(0.12 * go, yaw, 0); open = s < 34 ? Math.abs(Math.sin(t * 5.2)) * go : 0; d.update(dt, camera); gaze(camera.position, yaw, 0.75, dt, 0.85, 5, 1); if (go > 0 && go < 1 && r() < dt * 12) fx.dustAt(g.position.x + u, gy, g.position.z, 2, 1, 2.4);
+          }
+          bite(open); if (!roared && s < 64) { roared = true; fx.sound(air && !wet ? 'screech' : 'roar_big', d.object, 1); fx.shake(0.4); }
+        };
+        break;
+      }
+      case 'flock': for (const it of o.items) { const d = dinos.spawn(BIOMES[biomeId].flyer ?? 'pteranodon'); d.play('fly', { fade: 0, rate: R(0.9, 1.15) }); d.object.scale.setScalar(R(0.75, 0.95)); g.add(d.object); it.d = d; d.object.traverse((m) => { m.castShadow = false; }); d.object.userData.air = true; }
         item.update = (p, dt, fx, camera) => { const d = o.s - p.s, k = clamp(d, -60, 200) * o.approach; for (const it of o.items) { const x = it.ds + k; it.d.object.position.set(it.u + env.cx(o.s + x) - env.cx(o.s), it.y + Math.sin(p.phase * 2 + it.ph * 6) * 0.25 - 0.4, -x); it.d.update(dt, camera); } };
         break;
       case 'dino_crossing': {
@@ -337,8 +417,51 @@ export async function buildObstacles(plan, env, biomeId, { flora, dinos, root, s
   }
   return list;
 }
+let ice = null; export const iceMat = () => (ice ??= surface.iceMaterial?.() ?? new THREE.MeshPhysicalMaterial({ color: '#9fd0ee', roughness: 0.18, clearcoat: 1 }));
+// Who lies in wait: the region's own hunter on foot, a giant of its kind of flyer in the air, the mosasaur in the sea.
+export const hunterOf = (b, air) => (b.swim ? 'mosasaurus' : air ? b.flyer ?? 'pteranodon' : b.chase ?? 'tyrannosaurus');
+// A whirl of dust, spray or bubbles: streaks that wind up the funnel, thick at the rim where one looks through more of it.
+const twisterMaterial = (c) => new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { uTime: ringTime, uC: { value: new THREE.Color(c) } },
+  vertexShader: 'varying vec2 vUv; varying float vD, vF; void main() { vUv = uv; vec4 mv = modelViewMatrix * vec4(position, 1.); vF = abs(dot(normalize(normalMatrix * normal), normalize(mv.xyz))); vD = -mv.z; gl_Position = projectionMatrix * mv; }',
+  fragmentShader: `varying vec2 vUv; varying float vD, vF; uniform float uTime; uniform vec3 uC; float h(vec2 p) { return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5); }
+float n(vec2 p, float w) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); vec2 j = vec2(mod(i.x + 1., w), i.y); i.x = mod(i.x, w); return mix(mix(h(i), h(j), f.x), mix(h(i + vec2(0, 1)), h(j + vec2(0, 1)), f.x), f.y); }
+void main() { float sw = vUv.x + vUv.y * 1.3 - uTime * .55; float s = .5 * n(vec2(sw * 7., vUv.y * 9. - uTime * .8), 7.) + .32 * n(vec2(sw * 23., vUv.y * 30. - uTime * 1.6), 23.) + .18 * n(vec2(sw * 61., vUv.y * 90. - uTime * 2.4), 61.);
+  float a = mix(.12, 1., smoothstep(.34, .62, s)) * smoothstep(.0, .75, vF) * smoothstep(0., .05, vUv.y) * (1. - smoothstep(.45, 1., vUv.y)) * smoothstep(3., 10., vD) * (1. - smoothstep(170., 260., vD)); gl_FragColor = vec4(uC * (.3 + .95 * s), a * .92); }` });
+// The ground tears open across the way while the rider comes closer: a trench with its depth drawn per pixel, slabs of earth that tip at both rims.
+function chasm(o, g, env, stone, r, R, item) {
+  const it = o.items[0], w = it.w + 34, n = 120, m = 8, pos = [], edge = [], idx = [], X = (u, ds) => env.cx(o.s + ds) + u - env.cx(o.s), Y = (u, ds) => env.groundY(env.cx(o.s + ds) + u, -o.s - ds), q = o.seed % 97;
+  const mid = (u) => fbm(u * 0.11, 4, q, 2) * 2.2 * smooth(3, 12, Math.abs(u)) + fbm(u * 0.5, 8, q, 2) * 0.5, half = (u) => it.deep / 2 * (0.92 + fbm(u * 0.4 + q, 3, 0, 3) * 0.55) * smooth(w / 2, w / 2 - 9, Math.abs(u));
+  for (let i = 0; i <= n; i++) { const u = (i / n - 0.5) * w, c = mid(u), h = half(u); for (let j = 0; j <= m; j++) { const ds = c + (j / m * 2 - 1) * (h + 0.5); pos.push(X(u, ds), Y(u, ds) + 0.07, -ds); edge.push(u, ds, c - h, c + h); if (i && j) { const p = i * (m + 1) + j; idx.push(p - m - 2, p - 1, p, p - m - 2, p, p - m - 1); } } }
+  const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('aE', new THREE.Float32BufferAttribute(edge, 4)); geo.setIndex(idx);
+  const open = { value: 0 }, mat = item.lava = new THREE.ShaderMaterial({ side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4, uniforms: { uOpen: open, uTime: lavaTime, tRock: { value: tex('cliff_side', 'diff') } },
+    vertexShader: 'attribute vec4 aE; varying vec4 vE; varying vec3 vW; void main() { vE = aE; vW = (modelMatrix * vec4(position, 1.)).xyz; gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.); }',
+    fragmentShader: `uniform float uOpen, uTime; uniform sampler2D tRock; varying vec4 vE; varying vec3 vW;
+void main() { vec3 V = normalize(vW - cameraPosition); float c = (vE.z + vE.w) * .5, jag = (texture2D(tRock, vec2(vE.x * .21, .3)).g - .4) * .9, h = (vE.w - vE.z) * .5 * uOpen + jag * min(1., uOpen * 3.) * .5, s = vE.y - c;
+  if (abs(s) > h) discard; float D = 7.5, fwd = -V.z, down = max(-V.y, .02), tw = fwd > 0. ? (h - s) / max(fwd, .001) : (h + s) / max(-fwd, .001), tb = D / down, t = min(tw, tb), y = down * t; vec3 P = vW + V * t; float k = clamp(y / D, 0., 1.);
+  vec3 rock = pow(texture2D(tRock, vec2(P.x, P.y) * .23).rgb, vec3(2.2)) * vec3(.62, .46, .36) * mix(1., .4, texture2D(tRock, vec2(P.x * .05, P.y * .6)).g);
+  vec3 col = rock * (1.1 * exp(-y * .75) + .02) + rock * vec3(9., 1.5, .15) * exp(-(D - y) * .55) + vec3(1.1, .16, .012) * exp(-(D - y) * 1.1);
+  if (tb < tw) { vec2 q = P.xz * .4; float f = texture2D(tRock, q * .5 + uTime * .012).g + .3 * sin(q.x * 3. + uTime + 2. * sin(q.y * 2.)); col = mix(vec3(1.4, .14, .01), vec3(7., 2.8, .5), smoothstep(.25, .75, f)); }
+  gl_FragColor = vec4(col, 1.); }` });
+  const mesh0 = mesh(geo, mat); mesh0.frustumCulled = false; g.add(mesh0);
+  // Light and heat that rise from the gap: what the rider sees of it from far away.
+  const gp = [], gu = [], gi = []; for (let i = 0; i <= 40; i++) { const u = (i / 40 - 0.5) * (w - 6), ds = mid(u); for (const v of [0, 1]) gp.push(X(u, ds), Y(u, ds) + v * 5.5 - 0.3, -ds), gu.push(i / 40, v); if (i) { const p = i * 2; gi.push(p - 2, p, p - 1, p - 1, p, p + 1); } }
+  const gg = new THREE.BufferGeometry(); gg.setAttribute('position', new THREE.Float32BufferAttribute(gp, 3)); gg.setAttribute('uv', new THREE.Float32BufferAttribute(gu, 2)); gg.setIndex(gi);
+  const glow = mesh(gg, item.glow = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: { uOpen: open, uTime: lavaTime, tRock: { value: tex('cliff_side', 'diff') } }, vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
+    fragmentShader: 'uniform float uOpen, uTime; uniform sampler2D tRock; varying vec2 vUv; void main() { float n = texture2D(tRock, vec2(vUv.x * 2.2, vUv.y * .25 - uTime * .16)).g * .6 + texture2D(tRock, vec2(vUv.x * 5.1 + .3, vUv.y * .5 - uTime * .31)).g * .6; float a = pow(1. - vUv.y, 2.6) * smoothstep(.0, .1, vUv.x) * smoothstep(1., .9, vUv.x) * smoothstep(.15, .8, n + .25 * (1. - vUv.y)); gl_FragColor = vec4(vec3(1.5, .34, .04) * a * uOpen * 3.2, 1.); }' })); glow.castShadow = glow.receiveShadow = false; glow.frustumCulled = false; g.add(glow);
+  const N = 74, slab = blockGeometry(o.seed, 3), im = new THREE.InstancedMesh(slab, stone, N), M = new THREE.Matrix4(), Q = new THREE.Quaternion(), e = new THREE.Euler(), list = [];
+  for (let i = 0; i < N; i++) { const u = (i / N - 0.5) * (w - 8) + R(-0.4, 0.4), side = i % 2 ? 1 : -1, big = r() < 0.6; list.push({ u, side, off: R(0.1, 0.5), size: V(R(0.6, 1.4), R(0.12, 0.24), R(0.5, 0.95)).multiplyScalar(big ? 1 : 0.45), tilt: R(0.3, 0.75), yaw: R(-0.4, 0.4), roll: R(-0.15, 0.15) }); }
+  im.castShadow = im.receiveShadow = true; im.userData.own = true; im.frustumCulled = false; g.add(im); let was = -1;
+  return (p, dt, fx) => {
+    const d = o.s - p.s, k = smooth(66, 27, d) * (d < 66 ? 1 : 0); if (d > 66) item.cracked = false;
+    if (d < 66 && d > 20 && !item.cracked) { item.cracked = true; fx.sound('crack', g, 1); fx.shake(0.5); }
+    if (k !== was) { was = k; open.value = 0.035 + 0.965 * k; for (let i = 0; i < N; i++) { const b = list[i], ds = mid(b.u) + b.side * (half(b.u) * open.value + b.off * k + 0.12); M.compose(V(X(b.u, ds), Y(b.u, ds) - 0.25 + 0.42 * k * b.size.z, -ds), Q.setFromEuler(e.set(-b.side * b.tilt * k, b.yaw, b.roll * k)), b.size); im.setMatrixAt(i, M); } im.instanceMatrix.needsUpdate = true; }
+    if (k > 0.02 && k < 0.98) { fx.shake(dt * 1.5); for (let i = Math.floor(dt * 60 + r()); i > 0; i--) { const u = R(-w / 2, w / 2) * 0.8, ds = mid(u) + (r() < 0.5 ? -1 : 1) * half(u) * k; fx.dustAt(g.position.x + X(u, ds), Y(u, ds), g.position.z - ds, 1, 0.9, 2.4); } }
+    if (d < 70 && d > -5 && r() < dt * 26) { const u = R(-9, 9); fx.ember(g.position.x + X(u, 0), Y(u, 0), g.position.z - mid(u)); }
+  };
+}
+export const doomRock = () => [boulderGeometry(7, 2), lavaMaterial(0.3)];
 export const tickLava = (dt) => { lavaTime.value += dt; };
 export function disposeObstacles(list) {
-  for (const i of list) i.lava?.dispose();
+  for (const i of list) { i.lava?.dispose(); i.glow?.dispose(); }
   for (const { o, group } of list) { for (const it of o.items) it.d?.release(); group.traverse((m) => { if (m.userData.own) { m.geometry.dispose(); m.isInstancedMesh && m.dispose(); } else if (m.userData.batch) m.dispose(); }); group.removeFromParent(); }
 }

@@ -243,6 +243,15 @@ test('calibrate resolves, mirrored camera flips sides, picker keeps its player',
   const claim = createPicker(); assert.equal(claim(duo({}, { x: 1.1 }), 0, ASPECT, true), 0); assert.equal(claim(duo({}, { x: 1.1, armL: 85, armR: 85 }), 50, ASPECT, true), 1);
 });
 
+test('hands together set off the skill once; other moves do not', () => {
+  // Elbows down, forearms turned in until the hands meet in front of the chest.
+  const press = (a, b) => (t) => { const k = hold(t, a, b, 0.25), bend = -125 * k; return { elbowL: bend, elbowR: bend }; };
+  for (const o of [{}, { who: CHILD }, { seated: true }]) { const p = play(press(0.5, 1.8), 3, o); assert.equal(p.end.clasp, 1, JSON.stringify(o) + ' ' + p.end.clasp); assert.equal(p.end.flap, 0); assert.equal(p.end.jump, 0); }
+  const twice = play((t) => (t < 2 ? press(0.3, 1.2)(t) : press(2.3, 3.2)(t)), 4); assert.equal(twice.end.clasp, 2);
+  const beat = (t) => { const a = 40 + 50 * Math.sin(t * 7); return { armL: a, armR: a }; };
+  for (const f of [() => ({}), beat, () => ({ armL: 0, armR: 0 }), (t) => ({ lean: 0.4 * Math.sin(t * 2) }), (t) => ({ crouch: 0.35 * hold(t, 1, 2) }), () => ({ armL: 85, armR: 85 })]) assert.equal(play(f, 4).end.clasp, 0, String(f));
+});
+
 test('keyboard drives the same input object', () => {
   const on = {}; globalThis.requestAnimationFrame ??= () => 1; globalThis.cancelAnimationFrame ??= () => {};
   const kb = createKeyboard({ addEventListener: (k, f) => { on[k] = f; }, removeEventListener: () => {} });
@@ -250,6 +259,7 @@ test('keyboard drives the same input object', () => {
   const key = (type, code) => on[type]({ code });
   key('keydown', 'KeyA'); key('keydown', 'Space'); key('keydown', 'Space'); for (let i = 0; i < 30; i++) kb.update(1 / 60);
   assert.ok(kb.input.steer < -0.9); assert.equal(kb.input.jump, 1); assert.equal(kb.input.flap, 1);
+  key('keydown', 'KeyE'); key('keydown', 'KeyE'); assert.equal(kb.input.clasp, 1);
   key('keydown', 'ShiftLeft'); key('keydown', 'KeyG'); key('keydown', 'Enter'); kb.update(0.02);
   assert.ok(kb.input.duck && kb.input.glide && kb.input.handsUp);
   on.blur(); kb.update(0.02); assert.ok(!kb.input.duck && !kb.input.glide);

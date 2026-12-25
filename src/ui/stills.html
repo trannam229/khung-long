@@ -7,7 +7,7 @@ import { HDRLoader } from 'three/addons/loaders/HDRLoader.js';
 const W = 760, H = 500, r = new THREE.WebGLRenderer({ alpha: true, antialias: true, preserveDrawingBuffer: true }); r.setPixelRatio(1); r.setSize(W, H); r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 1.35; r.shadowMap.enabled = true; document.body.append(r.domElement);
 const env = await new HDRLoader().loadAsync('/hdri/kloofendal_48d_partly_cloudy_puresky.hdr'); env.mapping = THREE.EquirectangularReflectionMapping;
 const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
-const POSE = { pteranodon: ['glide', 0.3, 32, 48], elasmosaurus: ['swim', 0.4, 58, 30], brachiosaurus: ['idle', 0.4, 62, 3] };   // clip, time, yaw, pitch in degrees; others stand in profile
+const POSE = { pteranodon: ['glide', 0.3, 32, 48], mount_tropeo: ['glide', 0.3, 32, 48], mount_quetzal: ['glide', 0.3, 32, 48], elasmosaurus: ['swim', 0.4, 58, 30], mosasaurus: ['swim', 0.4, 60, 20], ophthalmosaurus: ['swim', 0.3, 66, 12], archelon: ['swim', 0.4, 45, 38], parapuzosia: ['idle', 0.3, 80, 4], brachiosaurus: ['idle', 0.4, 62, 3] };   // clip, time, yaw, pitch in degrees; others stand in profile
 window.portrait = async (id) => {
   const g = await loader.loadAsync(`/models/dino/${id}.glb`), s = new THREE.Scene(), o = g.scene; s.environment = env; s.environmentIntensity = 0.75; s.add(o);
   const sun = new THREE.DirectionalLight('#fff1da', 3.4), [clip, at, yaw, pitch] = POSE[id] ?? ['idle', 0.4, 62, 5], m = new THREE.AnimationMixer(o), a = g.animations.find((c) => c.name.toLowerCase().includes(clip)) ?? g.animations[0]; if (a) { m.clipAction(a).play(); m.update(at); }

@@ -7,9 +7,10 @@ PH = ROOT + '/assets-src/polyhaven/'
 WORK = ROOT + '/assets-src/work/flora/'
 UP = np.array([0., 1, 0])
 
-# Texture array layers. Everything from FERN on is alpha-tested leaf material.
+# Texture array layers. Everything from leaf_broad on is alpha-tested leaf material, except coral.
 LAYERS = ['bark', 'bark_palm', 'bark_fiber', 'boulder', 'moss1', 'moss2', 'log_a', 'log_b', 'stump', 'root', 'dry',
-          'leaf_broad', 'leaf_small', 'leaf_needle', 'leaf_frond', 'leaf_big', 'leaf_ground']
+          'leaf_broad', 'leaf_small', 'leaf_needle', 'leaf_frond', 'leaf_big', 'leaf_ground',
+          'coral', 'leaf_sea']  # sea floor life, see sea.py; coral is solid although it comes after leaf0
 L = {n: i for i, n in enumerate(LAYERS)}
 LEAF0 = L['leaf_broad']
 

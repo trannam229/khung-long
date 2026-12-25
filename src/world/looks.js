@@ -3,6 +3,15 @@
 const L = { grass: 0, mud: 1, burnt: 2, strata: 3, sand: 4, forest: 5, moss: 6, pebbles: 7, face: 8 };
 const lay = (id, scale, tint = [1, 1, 1], sat = 1) => ({ id: L[id], scale, tint, sat });
 export const LOOKS = {
+  garden: { // the mount garden, not a region
+    A: lay('grass', 4, [0.42, 0.74, 0.27], 1.0), B: lay('mud', 4, [0.3, 0.55, 0.2], 1.1), C: lay('pebbles', 3, [0.82, 0.78, 0.66]), rock: lay('strata', 14, [1.7, 1.62, 1.45], 0.25),
+    moss: 0.9, mossTint: [0.14, 0.25, 0.07], streak: 0.8, strata: 0.18, far: 'forest', forest: [0.09, 0.18, 0.05],
+    sun: { az: -102, elev: 46, color: [1, 0.88, 0.68], power: 7.6 }, env: 0.8, bounce: [0.13, 0.2, 0.09], sky: { hdr: 'kloofendal_48d_partly_cloudy_puresky', tint: [0.9, 1, 1.12], sat: 1.25, gain: 1 },
+    fog: [0.0011, 34, 0, 0.0005], fogTint: [0.86, 0.98, 1.05], fogSun: 0.35,
+    vol: { density: 0.0011, h: 9, y: 0, noise: 0.9, scale: 45, shaft: 1.3, cloud: 0, cy: 0, ch: 1 },
+    water: { kind: 'river', deep: [0.003, 0.03, 0.038], shallow: [0.02, 0.085, 0.075], absorb: [0.5, 0.17, 0.18], wave: 0.1, flow: 0.12, foam: 0.35, under: [0.09, 0.14, 0.08] },
+    grade: { exposure: 1.02, tint: [1.03, 1, 0.95], sat: 1.14, contrast: 1.1, lift: [0, 0.001, 0.003] }, dust: { kind: 'pollen', color: [1, 0.95, 0.75], n: 1500, size: 0.02 },
+  },
   jungle_river: {
     A: lay('forest', 3.2, [0.26, 0.3, 0.16]), B: lay('mud', 3.4, [0.22, 0.38, 0.16], 1.1), C: lay('mud', 2.4, [0.24, 0.2, 0.145], 0.75), rock: lay('moss', 5, [0.6, 0.62, 0.55], 0.7),
     moss: 0.85, mossTint: [0.16, 0.26, 0.07], streak: 0.6, strata: 0, far: 'forest', forest: [0.10, 0.19, 0.045],
@@ -74,5 +83,32 @@ export const LOOKS = {
     vol: { density: 0.00196, h: 18, y: 10, noise: 0.95, scale: 55, shaft: 1.2, cloud: 0, cy: 0, ch: 1 },
     water: null, lava: true,
     grade: { exposure: 1.05, tint: [1.04, 0.98, 0.96], sat: 1.1, contrast: 1.1, lift: [0.004, 0.001, 0.002] }, dust: { kind: 'ember', color: [1, 0.35, 0.08], n: 1600, size: 0.022 },
+  },
+  deep_sea: { // fog = absorption per metre (rgb), sea = strength of the caustics and of the light shafts
+    A: lay('sand', 3.2, [1.4, 1.22, 0.98], 0.45), B: lay('pebbles', 2.6, [1.15, 1, 0.8], 0.45), C: lay('face', 3.6, [0.85, 0.72, 0.62], 0.5), rock: lay('face', 6.5, [1.15, 1, 0.88], 0.5),
+    stone: [0.2, 0.17, 0.14], moss: 0.8, mossTint: [0.36, 0.2, 0.2], streak: 0, strata: 0, far: 'none', forest: [0.1, 0.1, 0.1],
+    sun: { az: -30, elev: 58, color: [0.62, 1, 0.96], power: 6.6 }, env: 1.65, bounce: [0.2, 0.4, 0.4], sky: { tint: [0.3, 0.86, 1], sat: 0.6, gain: 1 },
+    fog: [0.021, 0.0088, 0.0072, 0], fogTint: [0.012, 0.19, 0.35], fogSun: 0.06, sea: { caustic: 1, rays: 1 },
+    vol: { density: 0.0011, amb: 0.35, h: 500, y: 0, noise: 0.5, scale: 60, shaft: 1.6, cloud: 0, cy: 0, ch: 1 },
+    water: null,
+    grade: { exposure: 1, tint: [1.03, 1, 0.98], sat: 1.18, contrast: 1.14, lift: [0, 0.001, 0.003] }, dust: { kind: 'marine', color: [0.85, 1, 0.95], n: 2600, size: 0.016 },
+  },
+  polar_night: { // snow = cover on upward faces, ice = z where rock turns into glacier ice, sky.aurora = northern lights
+    A: lay('sand', 3.4, [2.3, 2.45, 2.7], 0), B: lay('sand', 6.5, [2.1, 2.25, 2.55], 0), C: lay('mud', 2.6, [2.1, 2.05, 2.1], 0.2), rock: lay('face', 7, [0.7, 0.74, 0.82], 0.3),
+    stone: [0.12, 0.125, 0.135], wood: [0.15, 0.13, 0.12], moss: 0, mossTint: [1, 1, 1], streak: 0.2, strata: 0, far: 'ice', forest: [0.1, 0.1, 0.1], snow: 1, ice: -984,
+    sun: { az: 48, elev: 15, color: [1, 0.68, 0.52], power: 4.5 }, env: 1.9, bounce: [0.2, 0.27, 0.38], sky: { tint: [0.6, 0.84, 1.3], sat: 0.9, gain: 0.16, aurora: 2.4 },
+    fog: [0.0007, 30, 18, 0.0003], fogTint: [0.85, 0.95, 1.12], fogSun: 0.3,
+    vol: { density: 0.0011, amb: 0.8, h: 14, y: 18, noise: 0.9, scale: 50, shaft: 1.4, cloud: 0, cy: 0, ch: 1 },
+    water: { kind: 'river', deep: [0.002, 0.016, 0.026], shallow: [0.02, 0.1, 0.13], absorb: [0.5, 0.16, 0.13], wave: 0.13, flow: 0.12, foam: 0.1, under: [0.08, 0.12, 0.16] },
+    grade: { exposure: 1, tint: [1, 1, 1.02], sat: 1.12, contrast: 1.08, lift: [0, 0.002, 0.006] }, dust: { kind: 'snow', color: [1, 1, 1.05], n: 5200, size: 0.034 },
+  },
+  meteor_day: {
+    A: lay('forest', 3.1, [0.62, 0.42, 0.27], 0.55), B: lay('burnt', 3.2, [0.6, 0.5, 0.45], 0.35), C: lay('mud', 2.6, [0.62, 0.46, 0.34], 0.6), rock: lay('face', 6, [0.6, 0.48, 0.42], 0.35), dry: 0.8,
+    stone: [0.1, 0.08, 0.07], wood: [0.12, 0.085, 0.06], moss: 0.3, mossTint: [0.6, 0.42, 0.25], streak: 0.2, strata: 0, far: 'glow', forest: [0.1, 0.1, 0.1],
+    sun: { az: 64, elev: 16, color: [1, 0.5, 0.26], power: 5.4 }, env: 1.7, bounce: [0.32, 0.12, 0.05], sky: { tint: [1.25, 0.62, 0.34], sat: 0.8, gain: 0.16 },
+    fog: [0.0007, 40, 20, 0.0003], fogTint: [0.92, 0.62, 0.46], fogSun: 0.4,
+    vol: { density: 0.0011, h: 16, y: 24, noise: 0.95, scale: 55, shaft: 1.3, cloud: 0, cy: 0, ch: 1 },
+    water: null, lava: true,
+    grade: { exposure: 1.05, tint: [1.05, 0.98, 0.93], sat: 1.12, contrast: 1.1, lift: [0.005, 0.001, 0.001] }, dust: { kind: 'ember', color: [1, 0.35, 0.08], n: 2200, size: 0.024 },
   },
 };

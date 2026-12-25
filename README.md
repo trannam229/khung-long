@@ -1,6 +1,6 @@
 # Cưỡi Khủng Long
 
-Trò chơi trên trình duyệt: bạn ngồi trên yên một con Pteranodon và điều khiển nó bằng cả cơ thể trước webcam (hoặc bằng bàn phím). Có 8 vùng đất và 10 loài để gặp.
+Trò chơi trên trình duyệt: bạn cưỡi khủng long và điều khiển nó bằng cả cơ thể trước webcam (hoặc bằng bàn phím). Có 11 vùng, 18 loài để gặp, 16 thú cưỡi và 7 bộ da cho mỗi con.
 
 ## Chạy
 
@@ -26,12 +26,19 @@ npm run preview   # chạy thử dist/ tại http://localhost:5181
 | Đập cánh, cất cánh | Giơ hai tay rồi quạt mạnh xuống | `Phím cách` |
 | Lượn | Dang thẳng hai tay, giữ yên | `G` |
 | Bay lên, bay xuống | Đang lượn: nâng tay, hạ tay | `↑` `↓` hoặc `W` `S` |
+| Kỹ năng của thú cưỡi | Chụm hai bàn tay trước ngực | `E` |
 | Chọn nút (tạm dừng, kết quả) | Đưa một tay sang ngang; giơ hai tay để đồng ý | Phím mũi tên, `Enter` |
 | Tạm dừng | | `Esc` hoặc `P` |
 
-Ở màn hình đầu, chọn vùng muốn xuất phát trong 8 vùng (mặc định là Sông Rừng Rậm). Mỗi chuyến đi qua 4 vùng: cuối mỗi vùng là một ngã rẽ, hai bên là hai vùng ngẫu nhiên chưa đi qua trong chuyến, nghiêng người để chọn một. Mở thẳng một vùng bằng link: thêm `?biome=volcano`.
+## Hai chế độ
 
-Ba kiểu chơi: **Phiêu lưu** (bốn vùng đất, không sợ va chạm, hợp với trẻ nhỏ; sao dành cho việc về tới tổ, gặp từ 4 loài, nhặt từ 90 hổ phách), **Bất tận** (bay mãi qua các ngã rẽ, không bao giờ chết; bấm Tạm dừng rồi Kết thúc chuyến bay để xem kết quả) và **Thử thách** (ba mạng, tính điểm và sao).
+**Phiêu lưu**: ba trái tim, bốn vùng rồi về tổ. Cuối mỗi vùng là một ngã rẽ, hai bên là hai vùng ngẫu nhiên; nghiêng người để chọn. Tới một vùng lần đầu là mở khóa vùng đó trên bản đồ. Đường có nhiều vật cản và hiểm nguy (T. rex chặn đường, đá lăn, cây đổ, băng nứt…). Nhặt thịt hoặc hoa quả, ăn mồi, húc đổ vật chắn và chui qua vòng gió đều hồi nửa trái tim.
+
+**Bất tận**: thong thả ngắm cảnh, không mất tim, đi mãi trong các vùng đã mở. Vòng gió, mồi và vật húc đổ đều cho xu. Bấm Tạm dừng rồi Kết thúc chuyến đi để xem kết quả.
+
+Xu cổ nhặt ở cả hai chế độ, dùng trong **Vườn thú cưỡi** để mua thú cưỡi và bộ da. Vườn cũng là nơi ngắm những con đã mua. Dực Long Không Răng và Thằn Lằn Cổ Rắn có sẵn từ đầu. Mỗi vùng nhận những con chạy, bay hoặc bơi được ở đó, và mỗi con có một kỹ năng riêng (`src/mounts.js`, `src/skins.js`).
+
+Lúc đầu chỉ xuất phát được từ Sông Rừng Rậm; vùng chưa mở hiện dấu hỏi. Mở thẳng một vùng đã mở khóa bằng link: thêm `?biome=volcano`.
 
 ## Đặt camera
 

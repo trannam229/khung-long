@@ -1,0 +1,34 @@
+// The animals to ride. They are bought with ancient coins and can then be chosen in every region they can move in; the first ones are free.
+// price: coins. home: the region it is at home in. go: where it can ride: 'land' (gallop, see zone()), 'air', 'sea'. pack: what dino/index.js loads. scale: size under the saddle.
+// tall: metres the rider sits higher than on the Pteranodon, quick: metres per second it runs faster, giant: steps over what others jump over.
+// Skill (hands together, or key E): secs it lasts, clear: metres of a shock wave that runs ahead, touch: whatever comes near breaks, how: what becomes of an obstacle ('throw' | 'shatter' | 'blow'),
+// rush: extra speed, slow: seconds of slow motion (pace: how slow, 1 = normal), pull: metres from which coins fly to the rider, leap: upward speed, prey: the animal it hunts, move: animation (dino/mount.js strike), voice: sound.
+import { BIOMES, START } from './biomes.js';
+
+export const MOUNTS = {
+  pteranodon: { price: 0, home: 'jungle_river', go: ['land', 'air'], pack: 'mount', name: 'Dực Long Không Răng', latin: 'Pteranodon', skill: 'Cuồng Phong', does: 'Một cú quạt cánh thổi bay mọi thứ phía trước.', secs: 1.6, clear: 130, how: 'blow', move: 'gust', voice: 'screech' },
+  parasaurolophus: { price: 150, home: 'banyan', go: ['land'], pack: 'ride_parasaurolophus', name: 'Khủng Long Mào Ống', latin: 'Parasaurolophus', skill: 'Kèn Hiệu', does: 'Tiếng kèn làm chậm thời gian và đánh đổ vật cản.', secs: 4, clear: 95, slow: 3.2, how: 'throw', move: 'horn', voice: 'bellow', tall: 1.3 },
+  tropeognathus: { price: 350, home: 'karst_lagoon', go: ['air'], pack: 'mount_tropeo', name: 'Dực Long Mỏ Sóng', latin: 'Tropeognathus', skill: 'Lao Xé Gió', does: 'Khép cánh lao vút, xuyên thủng cả cột đá.', secs: 2.6, touch: true, rush: 24, how: 'shatter', move: 'dive', voice: 'screech' },
+  brachiosaurus: { price: 900, home: 'red_canyon', go: ['land'], pack: 'ride_brachiosaurus', name: 'Khủng Long Cổ Dài', latin: 'Brachiosaurus', skill: 'Chấn Địa', does: 'Dậm chân làm rung chuyển mặt đất, vật cản đổ rạp.', secs: 2.4, clear: 150, how: 'throw', move: 'stomp', voice: 'bellow', tall: 6.85, quick: -1.5, giant: true },
+  triceratops: { price: 400, home: 'savanna', go: ['land'], pack: 'ride_triceratops', name: 'Khủng Long Ba Sừng', latin: 'Triceratops', skill: 'Húc Tung', does: 'Cúi sừng lao tới, hất tung vật cản.', secs: 3.6, touch: true, rush: 9, how: 'throw', move: 'ram', voice: 'bellow', scale: 0.85, tall: 1.1 },
+  mosasaurus: { price: 700, home: 'deep_sea', go: ['sea'], pack: 'ride_mosasaurus', name: 'Thương Long', latin: 'Mosasaurus', skill: 'Hàm Tử Thần', does: 'Phóng tới, cắn nát mọi thứ trước mặt.', secs: 2.6, touch: true, rush: 20, how: 'shatter', move: 'bite', voice: 'roar_big' },
+  quetzalcoatlus: { price: 800, home: 'cloud_valley', go: ['air'], pack: 'mount_quetzal', name: 'Dực Long Khổng Lồ', latin: 'Quetzalcoatlus', skill: 'Mắt Bão', does: 'Cuộn gió hút hết xu cổ quanh bạn và che chở bạn.', secs: 6, touch: true, pull: 120, how: 'blow', move: 'whirl', voice: 'screech' },
+  tyrannosaurus: { price: 1200, home: 'volcano', go: ['land'], pack: 'ride_tyrannosaurus', name: 'Khủng Long Bạo Chúa', latin: 'Tyrannosaurus rex', skill: 'Ngoạm Mồi', does: 'Phóng tới ngoạm con mồi phía trước, hồi nửa trái tim.', secs: 2.6, touch: true, rush: 11, prey: 'velociraptor', how: 'throw', move: 'bite', voice: 'roar_big', scale: 0.78, tall: 1.45 },
+  elasmosaurus: { price: 0, home: 'deep_sea', go: ['sea'], pack: 'mount_sea', name: 'Thằn Lằn Cổ Rắn', latin: 'Elasmosaurus', skill: 'Xoáy Nước', does: 'Cuộn mình thành xoáy nước, hút xu cổ và phá đá.', secs: 4, touch: true, rush: 8, pull: 80, how: 'blow', move: 'spin', voice: 'screech' },
+  nanuqsaurus: { price: 650, home: 'polar_night', go: ['land'], pack: 'ride_nanuqsaurus', name: 'Bạo Chúa Bắc Cực', latin: 'Nanuqsaurus', skill: 'Cú Vồ', does: 'Nhảy vọt qua mọi thứ, tiếp đất làm rung chuyển mặt đất.', secs: 2.4, touch: true, rush: 8, leap: 15, clear: 80, how: 'throw', move: 'pounce', voice: 'roar_big', tall: 0.65 },
+  velociraptor: { price: 500, home: 'meteor_day', go: ['land'], pack: 'ride_velociraptor', name: 'Khủng Long Vuốt Liềm', latin: 'Velociraptor', skill: 'Nước Rút', does: 'Vọt lên nhanh như gió, thế giới như chậm lại.', secs: 4, touch: true, rush: 16, slow: 4, pace: 0.75, how: 'throw', move: 'sprint', voice: 'roar_small', quick: 6 },
+  pachyrhinosaurus: { price: 250, home: 'polar_night', go: ['land'], pack: 'ride_pachyrhinosaurus', name: 'Khủng Long Mũi Dày', latin: 'Pachyrhinosaurus', skill: 'Búa Tạ', does: 'Húc trán như búa tạ, đập nát vật cản.', secs: 3, touch: true, rush: 7, how: 'shatter', move: 'ram', voice: 'bellow', tall: 0.4 },
+  ankylosaurus: { price: 550, home: 'red_canyon', go: ['land'], pack: 'ride_ankylosaurus', name: 'Khủng Long Bọc Giáp', latin: 'Ankylosaurus', skill: 'Giáp Thép', does: 'Khóa giáp suốt năm giây, đâm đâu vỡ đó.', secs: 5.5, touch: true, rush: 3, how: 'throw', move: 'ram', voice: 'bellow', quick: -0.8, tall: 0.2 },
+  spinosaurus: { price: 1000, home: 'savanna', go: ['land', 'sea'], pack: 'ride_spinosaurus', name: 'Thằn Lằn Gai', latin: 'Spinosaurus', skill: 'Hàm Cá Sấu', does: 'Chạy được, bơi được. Phóng tới ngoạm con mồi phía trước.', secs: 2.6, touch: true, rush: 12, prey: 'velociraptor', how: 'throw', move: 'bite', voice: 'roar_big', tall: 1.8 },
+  ophthalmosaurus: { price: 300, home: 'deep_sea', go: ['sea'], pack: 'ride_ophthalmosaurus', name: 'Ngư Long Mắt To', latin: 'Ophthalmosaurus', skill: 'Ngư Lôi', does: 'Lao đi như ngư lôi trong lòng biển.', secs: 3, touch: true, rush: 22, how: 'shatter', move: 'dive', voice: 'screech', scale: 1.5 },
+  archelon: { price: 450, home: 'deep_sea', go: ['sea'], pack: 'ride_archelon', name: 'Rùa Biển Khổng Lồ', latin: 'Archelon', skill: 'Mai Thần', does: 'Mai rùa che chở bạn sáu giây và gom xu cổ quanh bạn.', secs: 6, touch: true, rush: 3, pull: 90, how: 'throw', move: 'spin', voice: 'bellow', scale: 1.35 },
+};
+export const AIR = 'pteranodon'; // carries every rider who comes on foot to the edge of a cliff
+
+// Regions open up in adventures: a ride may start in the first one and in every one the player has already reached.
+export const unlocked = (save, region) => region === START || !!save.biomes[region];
+export const owned = (save, mount) => MOUNTS[mount].price === 0 || !!save.mounts[mount];
+export const zone = (region) => (BIOMES[region].swim ? 'sea' : BIOMES[region].sections[0].mode === 'run' ? 'land' : 'air');
+export const mountsFor = (region) => Object.keys(MOUNTS).filter((m) => MOUNTS[m].go.includes(zone(region)));
+// Who carries the rider in a region: the animal the player wants, else the best of the player's own that can move there.
+export function mountIn(region, want, save) { const can = mountsFor(region).filter((m) => owned(save, m)); return can.includes(want) ? want : can.sort((a, b) => MOUNTS[b].price - MOUNTS[a].price)[0]; }

@@ -11,21 +11,29 @@ export const U = {
   uFogH: { value: new THREE.Vector4(0.002, 30, 0, 0.0004) }, // density, scale height, base y, aerial density
   uFogTint: color(), uFogSun: { value: 0.5 }, uCloudSh: { value: 0.4 }, uWind: { value: new THREE.Vector2(1, 0.4) },
   uGate: { value: new THREE.Vector4(-1e5, 100, 0, 1) }, // z where the end bank starts, top y, bottom y, density
+  uAbyss: { value: new THREE.Vector4() }, // under water: height of the surface, caustics, light shafts, on. uFogH then holds the absorption per metre (rgb)
+  uSnow: { value: 0 }, // snow on upward faces 0..1, see snowPatch
 };
 
 export const COMMON = /* glsl */`
 precision highp sampler2DArray; precision highp sampler3D;
-uniform float uTime; uniform vec3 uCam, uSunDir, uSunCol; uniform sampler2D uSkyLow; uniform vec4 uFogH; uniform vec3 uFogTint; uniform float uFogSun;
+uniform float uTime; uniform vec3 uCam, uSunDir, uSunCol; uniform sampler2D uSkyLow; uniform vec4 uFogH, uAbyss; uniform vec3 uFogTint; uniform float uFogSun;
 vec2 dirUv(vec3 d){ return vec2(atan(d.z, d.x) * 0.15915494 + 0.5, asin(clamp(d.y, -1., 1.)) * 0.31830989 + 0.5); }
 float ign(vec2 p){ return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }
+// Under water: light scattered towards the eye, bright above, deep blue below, a glow around the sun.
+vec3 seaColor(vec3 d){ float u = d.y, m = max(dot(d, uSunDir), 0.);
+  vec3 c = uFogTint * mix(vec3(.10, .26, .42), vec3(1.), smoothstep(-.75, .12, u)) * (1. + 1.5 * pow(max(u, 0.), 1.4)); c.r += c.g * .3 * smoothstep(.1, .9, u);
+  return c + uSunCol * uFogSun * (.05 * m * m * m + .11 * pow(m, 12.)); }
 // Height fog + aerial perspective. d normalised, t distance.
 vec3 fogColor(vec3 d){
+  if (uAbyss.w > 0.) return seaColor(d);
   vec3 q = normalize(vec3(d.x, max(d.y, 0.) * .55 + 0.055, d.z));
   vec3 c = textureLod(uSkyLow, dirUv(q), 3.).rgb; c = c / (1. + max(c.b - .55, 0.) * .9) * uFogTint;
   float m = max(dot(d, uSunDir), 0.);
   return c + uSunCol * uFogSun * (0.035 * m * m + 0.11 * pow(m, 9.));
 }
 vec3 applyFog(vec3 c, vec3 ro, vec3 d, float t){
+  if (uAbyss.w > 0.) { vec3 T = exp(-t * uFogH.xyz); return c * T + seaColor(d) * (1. - T); }
   float k = d.y / uFogH.y; k = abs(k) < 1e-5 ? 1e-5 : k;
   float od = uFogH.x * exp(-clamp((ro.y - uFogH.z) / uFogH.y, -.3, 40.)) * clamp((1. - exp(-clamp(k * t, -30., 30.))) / k, 0., 1e6);
   float ae = t * uFogH.w;
@@ -33,7 +41,18 @@ vec3 applyFog(vec3 c, vec3 ro, vec3 d, float t){
   return c * T + fogColor(d) * (1. - T);
 }`;
 export const pick = (...n) => Object.fromEntries(n.map((k) => [k, U[k]]));
-export const COMMON_U = pick('uTime', 'uCam', 'uSunDir', 'uSunCol', 'uSkyLow', 'uFogH', 'uFogTint', 'uFogSun');
+export const COMMON_U = pick('uTime', 'uCam', 'uSunDir', 'uSunCol', 'uSkyLow', 'uFogH', 'uFogTint', 'uFogSun', 'uAbyss');
+
+// Snow on everything that looks up. Call in onBeforeCompile of any MeshStandardMaterial, after its own edits (the token emissivemap_fragment must still be there). Does nothing where U.uSnow is 0.
+// bias: GLSL float added to the upward facing (more or less snow), after: GLSL run with snK = cover 0..1.
+export function snowPatch(s, bias = '0.', after = '') {
+  s.uniforms.uSnow = U.uSnow; s.uniforms.uSnowN = U.uNoise;
+  s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uSnow; uniform sampler2D uSnowN;').replace('#include <emissivemap_fragment>', `
+if (uSnow > 0.) { vec3 snP = cameraPosition - (vec4(vViewPosition, 0.) * viewMatrix).xyz, snN = normalize((vec4(normal, 0.) * viewMatrix).xyz); vec4 sn1 = texture2D(uSnowN, (snP.xz + snP.y * .37) / 2.7), sn2 = texture2D(uSnowN, (snP.xz - snP.y * .23) / .61);
+  float snK = uSnow * smoothstep(.34, .56, snN.y + (sn1.r - .5) * .8 + (sn2.b - .5) * .35 + (${bias}));
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.74, .80, .88) * (.86 + .22 * sn2.b), snK); roughnessFactor = mix(roughnessFactor, .82, snK); normal = normalize(mix(normal, (viewMatrix * vec4(normalize(snN + vec3(0., .9, 0.)), 0.)).xyz, snK * .6)); ${after} }
+#include <emissivemap_fragment>`);
+}
 
 // Fullscreen triangle.
 const tri = new THREE.BufferGeometry();

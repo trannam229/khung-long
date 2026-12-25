@@ -1,13 +1,13 @@
 // Pure obstacle / pickup layout of a leg. Every row keeps one "fair line" (gap) that is reachable from the previous row.
 // env = { length, sections, cx, groundY, corridor, waterY }. Boxes are { u0,u1,y0,y1,s0,s1 }: u, s in leg space, y absolute.
-import { clamp, lerp, rng, sectionAt, RUN_SPEED, RUN_SPEED_END, FLY_SPEED, FLOAT } from './physics.js';
+import { clamp, lerp, rng, sectionAt, pace, RUN_SPEED, FLY_SPEED, FLOAT } from './physics.js';
 
 export const FORK_FROM = 245, FORK_LOCK = 125;   // metres before the end of the leg
 const INTRO = 130;
 const RUN_FAR = 45, FLY_FAR = 140;               // clear metres around the take-off edge
 const HUNT = [90, 205];                          // metres before and after the start of a hunt that belong to it alone
-// Animals dash past the rider's face: seconds until one has left the picture (or a herd has), seconds of calm before the next row (its sign comes later in challenge), seconds between two passes.
-export const PASS = { secs: 2, herd: 2.8, calm: { explore: 2.6, challenge: 2.3 }, apart: 9 };
+// Animals dash past the rider's face: seconds until one has left the picture (or a herd has), seconds of calm before the next row (its sign comes later in an adventure), seconds between two passes.
+export const PASS = { secs: 2, herd: 2.8, calm: { easy: 2.6, full: 2.3 }, apart: 9 };
 
 // Scripted spectacle, `at` = share of the leg length. Consumed by herd.js; rows keep `clear` metres free around it.
 export const BEATS = {
@@ -19,12 +19,25 @@ export const BEATS = {
   cliff_caves: [{ type: 'escort', at: 0.22, clear: 0 }, { type: 'surface', at: 0.6, clear: 30 }],
   cloud_valley: [{ type: 'escort', at: 0.35, clear: 0 }],
   volcano: [{ type: 'stampede', at: 0.12, clear: 0 }, { type: 'rex_chase', at: 0.27, clear: 40 }],
+  polar_night: [{ type: 'stampede', at: 0.14, clear: 0 }, { type: 'rex_chase', at: 0.36, clear: 45 }],
 };
 
-const RUN_KINDS = { log: 'jump', root: 'jump', lava_crack: 'jump', branch_low: 'duck', rock: 'steer', stump: 'steer', vine: 'steer', rockfall: 'steer', lava_bomb: 'steer', dino_crossing: 'steer' };
+const RUN_KINDS = { log: 'jump', root: 'jump', lava_crack: 'jump', chasm: 'jump', branch_low: 'duck', rock: 'steer', stump: 'steer', vine: 'steer', rockfall: 'steer', lava_bomb: 'steer', meteor: 'steer', dino_crossing: 'steer' };
+// Dangers of an adventure: every third row or so. hunter: a big one lunges across half of the way; treefall: a tree comes down; geyser: steam bursts from the ground; twister: a whirl of wind or water wanders over the way.
+const DANGERS = {
+  run: { banyan: ['treefall', 'treefall'], red_canyon: ['hunter', 'treefall'], savanna: ['hunter', 'treefall'], volcano: ['hunter', 'geyser'], polar_night: ['hunter', 'geyser'], meteor_day: ['hunter', 'treefall'] },
+  fly: { jungle_river: ['hunter', 'twister'], banyan: ['hunter', 'twister'], karst_lagoon: ['twister', 'hunter'], red_canyon: ['twister', 'hunter'], savanna: ['twister', 'hunter'], cliff_caves: ['hunter', 'twister'], cloud_valley: ['twister', 'hunter'], volcano: ['hunter', 'twister'], deep_sea: ['hunter', 'twister'], polar_night: ['twister', 'hunter'], meteor_day: ['hunter', 'twister'] },
+};
+const DANGER_ACT = { hunter: 'steer', treefall: 'jump', geyser: 'steer', twister: 'steer' };
+// What a crash costs, in hearts. Everything else: half a one.
+export const COST = { hunter: 1, lava_crack: 1, chasm: 1, lava_bomb: 1, meteor: 1, twister: 1 };
+// In front of a wall of wood or ice: hands together within this many seconds and the mount rams it.
+export const RAM = 2.6;
+export function ram(row, p) { if (row?.act !== 'ram' || (row.s - p.s) / p.speed > RAM) return false; return row.o.ready = true; }
 const FLY_KINDS = { log_low: 'up', branch_high: 'down', rock_pillar: 'steer', vine: 'steer', arch: 'through', flock: 'steer', stalactite: 'down' };
 
-export function planLeg(biomeId, biome, seed, env, { explore = false } = {}) {
+// easy: an endless ride, fewer rows, wide lanes and no hunters. Otherwise an adventure.
+export function planLeg(biomeId, biome, seed, env, { easy = false } = {}) {
   const L = env.length, end = L - FORK_FROM - 10;
   const flyFrom = env.sections.find((x) => x.mode === 'fly' && x !== env.sections[0]) ? env.sections[0].to : -1e9;
   const stages = env.stages ?? [], beats = (BEATS[biomeId] ?? []).map((b) => ({ ...b, s: Math.round(b.at * L) }));
@@ -38,17 +51,17 @@ export function planLeg(biomeId, biome, seed, env, { explore = false } = {}) {
   // Breathers: a few stages are passed without obstacles, so that there is time to look and to read the name card.
   let calm = INTRO + 60; for (const q of stages) if (q.s > calm && q.s < end - 60 && !beats.some((b) => Math.abs(b.s - q.s) < b.clear + 60) && !(q.s > flyFrom - 80 && q.s < flyFrom + FLY_FAR)) { beats.push({ type: 'calm', s: Math.round(q.s) - 24, clear: 30 }); calm = q.s + 260; }
   // Close passes need wider gaps between rows. That time is taken from the other gaps, so that a leg keeps as many rows as it has without passes.
-  const rb = rng(seed ^ 0x6b43), hunt = beats.find((b) => b.type === 'rex_chase'), drop = Math.max(flyFrom, 0), from = 5 * RUN_SPEED, wide = PASS.secs + PASS.calm[explore ? 'explore' : 'challenge'] + (biome.obstacles.includes('log_low') ? 1.3 : 1.1), spots = [];
+  const rb = rng(seed ^ 0x6b43), hunt = beats.find((b) => b.type === 'rex_chase'), drop = Math.max(flyFrom, 0), from = 5 * RUN_SPEED, wide = PASS.secs + PASS.calm[easy ? 'easy' : 'full'] + (biome.obstacles.includes('log_low') ? 1.3 : 1.1), spots = [];
   const taken = (s) => (hunt && s > hunt.s - HUNT[0] - 10 && s < hunt.s + HUNT[1]) || (drop && s > drop - wide * 17 && s < drop + 45); // the hunt and the take-off are no places for it
-  for (let i = 0, n = explore || rb() < 0.5 ? 3 : 2; i < 300 && spots.length < n; i++) { const s = lerp(from, end - 60, rb()); if (!taken(s) && (spots.length || !hunt || s < drop) && spots.every((q) => Math.abs(q - s) > (Math.min(q, s) < drop ? 230 : 290))) spots.push(s); } // the first one of a leg with a tyrannosaur is his, on foot
+  for (let i = 0, n = (easy || rb() < 0.5 ? 3 : 2) + (biome.panic ? 1 : 0); i < 300 && spots.length < n; i++) { const s = lerp(from, end - 60, rb()); if (!taken(s) && (spots.length || !hunt || s < drop) && spots.every((q) => Math.abs(q - s) > (Math.min(q, s) < drop ? 230 : 290))) spots.push(s); } // the first one of a leg with a tyrannosaur is his, on foot
   spots.sort((p, q) => p - q); const troop = hunt ? Math.max(1, Math.floor(rb() * 3)) : Math.floor(rb() * spots.length); // this one is wide enough for a herd
   const want = lay([], 0, 0).rows.length; let out; // the widest gaps that cost no row
   search: for (const more of [1.2, 0.8, 0.4, 0]) for (const tight of [0.3, 0.65, 1]) { out = lay(spots.slice(), tight, more); if (out.rows.length >= want) break search; }
-  return { ...out, beats, explore };
+  return { ...out, beats, easy, panic: !!biome.panic };
 
   // tight 0..1: how much of the time between two rows that is not needed is given away. more: seconds added to the gaps for passes, to try longer.
   function lay(spots, tight, more) {
-  const r = rng(seed ^ 0x9e37), R = (a, b) => lerp(a, b, r()), rows = [], obstacles = [], amber = [], rings = [], updrafts = [];
+  const r = rng(seed ^ 0x9e37), R = (a, b) => lerp(a, b, r()), rows = [], obstacles = [], coins = [], rings = [], updrafts = [], food = [];
   let last = null, last2 = null, arches = 0, n = 0, g = { u: 0, y: null, w: 2, h: 1.5 };
 
   let s = INTRO;
@@ -63,22 +76,28 @@ export function planLeg(biomeId, biome, seed, env, { explore = false } = {}) {
       }
       s = beat.s + beat.clear + 1; continue;
     }
-    const v = mode === 'run' ? lerp(RUN_SPEED, RUN_SPEED_END, clamp(s / 700, 0, 1)) : FLY_SPEED + 2;
+    const v = mode === 'run' ? pace(env, s) : FLY_SPEED + 2;
     if (s > spots[0]) { spots.shift(); let free = Math.max(rows.at(-1)?.o.s1 ?? 0, from); if (taken(free)) free = hunt && free < hunt.s + HUNT[1] ? hunt.s + HUNT[1] : drop + 45; free += v * (wide + more + (n++ === troop ? PASS.herd - PASS.secs : 0)); if (s < free) { s = free; continue; } }
-    const table = mode === 'run' ? RUN_KINDS : FLY_KINDS;
+    const slide = env.slides?.find((q) => s > q.s0 - 50 && s < q.s1 + 30);
+    if (slide) { // nothing in the way at that speed, but a wall of ice at the foot that the mount breaks by itself
+      const row = make('barrier', 'ram', slide.s1 - 14, g, env, R, r, mode, prog, easy); row.prompt = null; row.o.ready = row.o.slide = true; rows.push(row); obstacles.push(row.o); g = row.gap; s = slide.s1 + 45; continue;
+    }
+    const table = mode === 'run' ? RUN_KINDS : FLY_KINDS, k = rows.length, wall = (mode === 'run' || biome.swim) && k % (easy ? 5 : 4) === 2, danger = !easy && !wall && k % 4 !== 3 && k % 2 === 0 && k > 0 ? DANGERS[mode][biomeId].filter((k) => k !== 'hunter' || rows.filter((q) => q.o.kind === k).length < 2) : null; // two hunters a leg: a third would be no surprise
     const pool = biome.obstacles.filter((k) => table[k] && !(k === last && (k === last2 || k === 'arch')) && !(k === 'arch' && arches > 2)); // a rock arch is an event: three a leg, never two in a row
-    const kind = (pool.length ? pool : biome.obstacles.filter((k) => table[k]))[Math.floor(r() * (pool.length || 1))];
-    const row = make(kind, table[kind], s, g, env, R, r, mode, prog, explore);
+    let kind = (pool.length ? pool : biome.obstacles.filter((k) => table[k]))[Math.floor(r() * (pool.length || 1))];
+    if (env.giant && table[kind] === 'jump' && last && RUN_KINDS[last] === 'jump') kind = 'branch_low'; // no jumps for it: now and then the long neck has to go down instead
+    let act = table[kind]; if (wall) [kind, act] = ['barrier', 'ram']; else if (danger?.length) { kind = danger[(k >> 2) % danger.length]; act = DANGER_ACT[kind]; }
+    const row = make(kind, act, s, g, env, R, r, mode, prog, easy);
     rows.push(row); obstacles.push(row.o); g = row.gap; last2 = last; last = kind; if (kind === 'arch') arches++;
-    const secs = lerp(3.4, 2.2, Math.pow(prog, 0.8)) * (explore ? 1.45 : 1) * R(0.92, 1.12), least = explore ? 3 : 2;
-    s = row.o.s1 + Math.max(31, v * (secs - Math.max(0, secs - least) * tight));
+    const secs = lerp(3.4, 2.2, Math.pow(prog, 0.8)) * (easy ? 1.45 : 1.08) * R(0.92, 1.12), least = easy ? 3 : 2;
+    s = row.o.s1 + Math.max(mode === 'run' ? Math.max(34, v * 1.7) : 31, v * (secs - Math.max(0, secs - least) * tight));
   }
-  pickups(rows, env, amber, rings, updrafts, r, R, flyFrom, end);
-  return { rows, obstacles, amber, rings, updrafts };
+  pickups(rows, env, coins, rings, updrafts, food, r, R, flyFrom, end);
+  return { rows, obstacles, coins, rings, updrafts, food };
   }
 }
 
-function make(kind, act, s, prev, env, R, r, mode, prog, explore) {
+function make(kind, act, s, prev, env, R, r, mode, prog, easy) {
   const c = env.corridor(s), fly = mode === 'fly', H = Math.min(c.half, fly ? 15 : 6.5), gy = env.groundY(env.cx(s), -s);
   const lo = c.minY + 1.6, hi = c.maxY - 2, tall = hi - lo > 26;
   // Drift up and down through tall corridors so that a leg is not flown at one height.
@@ -91,13 +110,24 @@ function make(kind, act, s, prev, env, R, r, mode, prog, explore) {
   const shift = (amount, limit) => { const d = R(0.45, 1) * amount * (r() < 0.5 ? -1 : 1); let u = prev.u + d; if (Math.abs(u) > limit) u = prev.u - d; return clamp(u, -limit, limit); };
   let prompt = null;
 
-  if (act === 'jump') {
-    const deep = kind === 'lava_crack' ? R(3, 4.5) : kind === 'root' ? R(1.4, 2) : R(0.9, 1.3), h = kind === 'lava_crack' ? 0.5 : kind === 'root' ? R(0.7, 0.95) : R(0.85, 1.15);
+  const side = prev.u >= 0 ? 1 : -1;
+  if (act === 'ram') { // a wall across the whole way: only the mount's strength opens it
+    const top = fly ? c.maxY + 3 : gy + 5.5 + (env.tall ?? 0) * 0.8; box(-c.half - 2, c.half + 2, (fly ? c.minY - 6 : gy - 1), top, s - 0.7, s + 0.7);
+    o.items.push({ u: 0, w: 2 * c.half + 6, y: fly ? c.minY - 3 : gy, top }); gap.u = prev.u * 0.6; gap.w = H; gap.h = 30; if (fly) gap.y = mid; prompt = 'skill';
+  } else if (kind === 'hunter') { // stands or shoots out beside the way and snaps at whoever passes on its side
+    const in0 = fly ? 0.8 : -0.4; gap.u = -side * Math.min(H - 1.2, fly ? 7 : 3.4); gap.w = fly ? 2.6 : 1.3; if (fly) { gap.y = mid; gap.h = 4; }
+    box(side > 0 ? in0 : -H - 3, side > 0 ? H + 3 : -in0, fly ? mid - 5 : gy, fly ? mid + 5 : gy + 6 + (env.tall ?? 0), s - 1.4, s + 1.4); o.items.push({ u: side * (in0 + 1), side, y: fly ? mid : gy });
+  } else if (kind === 'geyser' || kind === 'twister') {
+    const tw = kind === 'twister', free = tw ? 5.4 : 2.2, rad = tw ? 3.2 : 1.25; gap.u = tw ? -side * Math.min(H - 1.5, 6) : shift(4.5, H - free); gap.w = tw ? 2.6 : 1.1; if (fly) { gap.y = mid; gap.h = 4; }
+    if (tw) { const uc = gap.u + side * (free + rad); box(uc - rad, uc + rad, c.minY - 8, c.maxY + 8, s - 1.5, s + 1.5); o.items.push({ u: uc, r: rad, side, y: c.minY - 2 }); }
+    else for (const e of [-1, 1]) for (let u = gap.u + e * (free + rad * 0.8), n = 0; e * u < H + 0.5 && n < 3; u += e * R(2.6, 3.4), n++) { const ds = R(-1, 1), y = env.groundY(env.cx(s + ds) + u, -s - ds); box(u - rad * 0.8, u + rad * 0.8, y - 1, y + 7 + (env.tall ?? 0), s + ds - 0.9, s + ds + 0.9); o.items.push({ u, y, ds, r: rad, delay: R(0, 14) }); }
+  } else if (act === 'jump') {
+    const deep = kind === 'chasm' ? R(3.6, 5) : kind === 'lava_crack' ? R(3, 4.5) : kind === 'root' ? R(1.4, 2) : R(0.9, 1.3), h = kind === 'lava_crack' || kind === 'chasm' ? 0.5 : kind === 'root' ? R(0.7, 0.95) : R(0.85, 1.15);
     box(-c.half - 1, c.half + 1, gy - 2, gy + h, s - deep / 2, s + deep / 2);
-    o.items.push({ u: 0, w: 2 * c.half + 3, h, deep }); o.late = true; gap.u = prev.u * 0.6; gap.w = H; gap.jump = true; prompt = 'jump';
+    o.items.push({ u: 0, w: 2 * c.half + 3, h, deep }); o.late = true; gap.u = prev.u * 0.6; gap.w = H; gap.jump = !env.giant; o.step = !!env.giant; prompt = env.giant ? null : 'jump';
   } else if (act === 'duck') {
-    box(-c.half - 1, c.half + 1, gy + 1.75, gy + 4, s - 0.5, s + 0.5);
-    o.items.push({ u: 0, w: 2 * c.half + 4, y: gy + 1.75 + 0.45 }); o.late = true; gap.u = prev.u * 0.6; gap.w = H; gap.duck = true; prompt = 'duck';
+    const low = gy + 1.75 + (env.tall ?? 0); box(-c.half - 1, c.half + 1, low, low + 2.25, s - 0.5, s + 0.5);
+    o.items.push({ u: 0, w: 2 * c.half + 4, y: low + 0.45 }); o.late = true; gap.u = prev.u * 0.6; gap.w = H; gap.duck = true; prompt = 'duck';
   } else if (!fly && kind === 'dino_crossing') {
     // Walks across; meets the path exactly when the player gets there, so the way out is behind its tail.
     const dir = prev.u >= 0 ? 1 : -1, uc = dir * H * 0.5, half = 3.2; // body along u
@@ -106,15 +136,15 @@ function make(kind, act, s, prev, env, R, r, mode, prog, explore) {
     o.move = (b, d, t) => { const k = -dir * clamp(d, -40, 60) * 0.16; t.u0 = b.u0 + k; t.u1 = b.u1 + k; t.y0 = b.y0; t.y1 = b.y1; t.s0 = b.s0; t.s1 = b.s1; return t; };
     o.items.push({ u: uc, dir, y: gy });
   } else if (!fly) {
-    const wide = kind === 'vine' ? 1.9 : explore ? 2.6 : lerp(2.4, 1.9, prog);  // half width of the free lane
+    const wide = kind === 'vine' ? 1.9 : easy ? 2.6 : lerp(2.4, 1.9, prog);  // half width of the free lane
     gap.u = shift(4.5, H - wide); gap.w = wide * 0.55;
-    const falling = kind === 'rockfall' || kind === 'lava_bomb';
+    const falling = kind === 'rockfall' || kind === 'lava_bomb' || kind === 'meteor';
     for (const side of [-1, 1]) {
       let u = gap.u + side * wide;
       while (side * u < H - 0.4) {
         const rad = kind === 'stump' ? R(0.75, 1.05) : kind === 'vine' ? 0.95 : R(0.8, 1.35), us = u + side * rad, ds = R(-1.2, 1.2) * (kind === 'vine' ? 0.4 : 1);
         const y = env.groundY(env.cx(s + ds) + us, -s - ds);
-        if (kind === 'vine') box(us - rad * 0.8, us + rad * 0.8, y + 0.7, y + 7, s + ds - 0.4, s + ds + 0.4);
+        if (kind === 'vine') box(us - rad * 0.8, us + rad * 0.8, y + 0.7, y + 7 + (env.tall ?? 0), s + ds - 0.4, s + ds + 0.4);
         else box(us - rad * 0.8, us + rad * 0.8, y - 1, y + rad * (kind === 'stump' ? 1.2 : 1.35), s + ds - rad * 0.8, s + ds + rad * 0.8);
         o.items.push({ u: us, y, ds, r: rad, delay: R(8, 24) });
         u = us + side * (rad + (kind === 'vine' ? 0.1 : R(0.3, 1.6)));
@@ -138,7 +168,7 @@ function make(kind, act, s, prev, env, R, r, mode, prog, explore) {
     }
     box(-c.half - 3, c.half + 3, roof, roof + 3.5, s - 2.5, s + 2.5); o.roof = roof; prompt = 'duck';
   } else if (kind === 'arch') {
-    const w = (explore ? 6.6 : lerp(6.4, 5.4, prog)) + (tall ? 1.6 : 0), h = tall ? 12 : 9.5, top = tall ? R(5, 7) : R(3, 4), leg = tall ? R(6, 8.5) : R(3.4, 4.6);
+    const w = (easy ? 6.6 : lerp(6.4, 5.4, prog)) + (tall ? 1.6 : 0), h = tall ? 12 : 9.5, top = tall ? R(5, 7) : R(3, 4), leg = tall ? R(6, 8.5) : R(3.4, 4.6);
     gap.u = shift(7, Math.max(0, H - w - 1)); gap.y = clamp(mid + R(-3, 3) * (low ? 0.2 : 1), lo + 1.5, Math.max(lo + 1.5, hi - 3)); gap.w = w * 0.5; gap.h = 2.2;
     const y1 = gap.y + h * 0.5;
     box(gap.u - w - leg, gap.u - w, c.minY - 20, y1 + top, s - 1.8, s + 1.8); box(gap.u + w, gap.u + w + leg, c.minY - 20, y1 + top, s - 1.8, s + 1.8);
@@ -154,7 +184,7 @@ function make(kind, act, s, prev, env, R, r, mode, prog, explore) {
     o.move = (b, d, t) => { const k = clamp(d, -60, 200) * 0.45; t.u0 = b.u0; t.u1 = b.u1; t.y0 = b.y0; t.y1 = b.y1; t.s0 = b.s0 + k; t.s1 = b.s1 + k; return t; };
     o.approach = 0.45;
   } else { // rock_pillar, vine
-    const vine = kind === 'vine', wide = vine ? 4.2 : explore ? 6 : lerp(5.6, 4.6, prog);
+    const vine = kind === 'vine', wide = vine ? 4.2 : easy ? 6 : lerp(5.6, 4.6, prog);
     gap.u = shift(vine ? 6 : 9, Math.max(0, H - wide)); gap.w = wide * 0.5; gap.y = mid; gap.h = 3;
     for (const side of [-1, 1]) {
       let u = gap.u + side * wide, n = 0;
@@ -186,8 +216,9 @@ function brachioGate(env, s, side) {
   return { s: o.s0, kind: o.kind, act: 'through', gap: { u: -side * 5.2, y: Math.max(lo + 0.3, 3.4), w: 1.2, h: 1.2, over: 0 }, prompt: side > 0 ? 'left' : 'right', o, mode: 'fly' };
 }
 
-function pickups(rows, env, amber, rings, updrafts, r, R, flyFrom, end) {
-  let a = { s: 40, gap: { u: 0, y: null } }, flyN = 0;
+function pickups(rows, env, coins, rings, updrafts, food, r, R, flyFrom, end) {
+  let a = { s: 40, gap: { u: 0, y: null } }, flyN = 0, k = 0;
+  for (const q of env.slides ?? []) for (let s = q.s0 + 4; s < q.s1 - 22; s += 4.2) { const u = Math.sin((s - q.s0) * 0.055) * (env.corridor(s).half - 1.8); coins.push({ s, u, y: env.groundY(env.cx(s) + u, -s) + 1.4 }); }
   const yAt = (s, gap) => { const c = env.corridor(s); return gap.y ?? lerp(c.minY + 1.6, c.maxY - 2, env.cruise ?? 0.4); };
   for (const b of [...rows, { s: end + 60, gap: { u: 0, y: null } }]) {
     const from = a.s + 14, to = b.s - (b.gap.jump ? 9 : 5), span = to - from;
@@ -195,32 +226,35 @@ function pickups(rows, env, amber, rings, updrafts, r, R, flyFrom, end) {
       const n = Math.min(6, Math.floor(span / 4.5)), start = from + r() * (span - n * 3.4);
       const fly = sectionAt(env.sections, start).mode === 'fly';
       const special = fly && ++flyN % 3 === 0;
-      if (special && flyN % 6 === 0 && span > 40) { // updraft: a warm column that lifts to a high line of amber
+      if (!special && k++ % 3 === 1) { // something to eat, a little beside the straight line
+        const s = from + span * 0.5, c = env.corridor(s), up = sectionAt(env.sections, s).mode === 'fly', u = clamp(lerp(a.gap.u, b.gap.u, 0.5) + R(-2, 2), 2 - c.half, c.half - 2); if (up === fly && !(s > flyFrom - 12 && s < flyFrom + FLY_FAR - 15)) food.push({ s, u, kind: food.length % 2 ? 'fruit' : 'meat', y: fly ? clamp(lerp(yAt(s, a.gap), yAt(s, b.gap), 0.5), c.minY + 1.5, c.maxY - 1.5) : env.groundY(env.cx(s) + u, -s) + 1.6 });
+      }
+      if (special && flyN % 6 === 0 && span > 40) { // updraft: a warm column that lifts to a high line of coins
         const s = from + 8, u = lerp(a.gap.u, b.gap.u, 0.3), c = env.corridor(s);
         updrafts.push({ s, u, r: 4.5, y0: c.minY - 3, y1: c.maxY });
-        for (let i = 0; i < 6; i++) amber.push({ s: s + 9 + i * 3.4, u: lerp(u, b.gap.u, i / 8), y: lerp(yAt(s, a.gap), c.maxY - 3, Math.min(1, 0.45 + i * 0.1)) });
+        for (let i = 0; i < 6; i++) coins.push({ s: s + 9 + i * 3.4, u: lerp(u, b.gap.u, i / 8), y: lerp(yAt(s, a.gap), c.maxY - 3, Math.min(1, 0.45 + i * 0.1)) });
       } else if (special) {
         const s = (from + to) / 2;
         rings.push({ s, u: clamp(lerp(a.gap.u, b.gap.u, 0.5), -env.corridor(s).half + 4, env.corridor(s).half - 4), y: lerp(yAt(s, a.gap), yAt(s, b.gap), 0.5), r: 3.6 });
       } else for (let i = 0; i < n; i++) {
         const s = start + i * 3.4, t = clamp((s - a.s) / (b.s - a.s), 0, 1), e = t * t * (3 - 2 * t);
-        if (s > flyFrom - 12 && s < flyFrom + FLY_FAR - 15) continue;
+        if ((s > flyFrom - 12 && s < flyFrom + FLY_FAR - 15) || env.slides?.some((q) => s > q.s0 - 4 && s < q.s1)) continue;
         const u = lerp(a.gap.u, b.gap.u, e), run = sectionAt(env.sections, s).mode === 'run', c = env.corridor(s);
-        amber.push({ s, u, y: run ? env.groundY(env.cx(s) + u, -s) + 1.5 : clamp(lerp(yAt(s, a.gap), yAt(s, b.gap), e), c.minY + 1, c.maxY - 1) });
+        coins.push({ s, u, y: run ? env.groundY(env.cx(s) + u, -s) + 1.5 : clamp(lerp(yAt(s, a.gap), yAt(s, b.gap), e), c.minY + 1, c.maxY - 1) });
       }
-      if (b.gap.jump) for (let i = -1; i <= 1; i++) { const s = b.s + b.gap.over / 2 + i * 2.4; amber.push({ s, u: b.gap.u, y: env.groundY(env.cx(s) + b.gap.u, -s) + 3.3 - Math.abs(i) * 0.35 }); }
+      if (b.gap.jump) for (let i = -1; i <= 1; i++) { const s = b.s + b.gap.over / 2 + i * 2.4; coins.push({ s, u: b.gap.u, y: env.groundY(env.cx(s) + b.gap.u, -s) + 3.3 - Math.abs(i) * 0.35 }); }
     }
     a = b;
   }
-  amber.sort((x, y) => x.s - y.s);
+  coins.sort((x, y) => x.s - y.s); food.sort((x, y) => x.s - y.s);
 }
 
 // Bot used by ?bot=1, by the menu backdrop and by the solver test. `late` seconds of delay and `noise` imitate pose input.
 export function createBot({ late = 0, noise = 0, seed = 1 } = {}) {
-  const r = rng(seed), q = [], out = { steer: 0, lift: 0, jump: false, duck: false, flap: false, glide: false };
+  const r = rng(seed), q = [], out = { steer: 0, lift: 0, jump: false, duck: false, flap: false, glide: false, skill: false };
   let nz = 0, jumped = null;
   return (p, row, dt, fork = 0) => {
-    const c = { steer: 0, lift: 0, jump: false, duck: false, flap: false, glide: false, at: p.time = (p.time || 0) + dt };
+    const c = { steer: 0, lift: 0, jump: false, duck: false, flap: false, glide: false, skill: false, at: p.time = (p.time || 0) + dt };
     nz += ((r() * 2 - 1) * noise * 3 - nz) * Math.min(1, dt * 5);
     if (row) {
       const ds = row.s - p.s, t = ds / p.speed;
@@ -228,45 +262,48 @@ export function createBot({ late = 0, noise = 0, seed = 1 } = {}) {
         c.steer = clamp((row.gap.u - p.u - p.vu * 0.3) / 2.5, -1, 1);
         if (p.mode === 'fly' && row.gap.y != null) c.lift = clamp((row.gap.y - p.y - p.vy * 0.35) / 2.2, -1, 1);
         if (row.gap.jump && t < 0.38 + late && jumped !== row) { c.jump = true; jumped = row; }
+        if (row.act === 'ram' && !row.o.ready && t < 1.6) c.skill = true;
         if (row.gap.duck && t < 0.45 + late && t > -0.3) c.duck = true;
       }
     }
     if (fork) c.steer = fork;
     c.steer = clamp(c.steer + nz, -1, 1); c.lift = clamp(c.lift + nz * 0.7, -1, 1);
     q.push(c);
-    out.jump = out.flap = false;
-    while (q.length && q[0].at <= p.time - late) { const n = q.shift(); out.steer = n.steer; out.lift = n.lift; out.duck = n.duck; out.jump ||= n.jump; }
+    out.jump = out.flap = out.skill = false;
+    while (q.length && q[0].at <= p.time - late) { const n = q.shift(); out.steer = n.steer; out.lift = n.lift; out.duck = n.duck; out.jump ||= n.jump; out.skill ||= n.skill; }
     return out;
   };
 }
-// The sign the player sees for the next row: 'jump' | 'duck' | 'flap' | 'left' | 'right' | null. lead: seconds ahead (longer for small children).
+// The sign the player sees for the next row: 'jump' | 'duck' | 'flap' | 'left' | 'right' | 'skill' | null. lead: seconds ahead (longer for small children).
 // A jump is asked for late enough that doing it at once still carries the mount over (physics floats for FLOAT seconds).
 export function signFor(p, row, lead) {
   if (!row) return null;
   const t = (row.s - p.s) / p.speed, k = row.prompt; if (t <= 0 || t >= (k === 'jump' ? Math.min(lead, FLOAT - 0.2) : k === 'flap' && p.mode === 'fly' ? lead + 0.6 : lead)) return null;
+  if (k === 'skill') return row.o.ready ? null : k;
   if (k === 'left' || k === 'right' || (!k && Math.abs(row.gap.u - p.u) > row.gap.w)) { const d = row.gap.u - p.u - p.vu * 0.3; return Math.abs(d) < row.gap.w ? null : d < 0 ? 'left' : 'right'; }
   return p.mode === 'fly' && row.gap.y != null && (k === 'flap' || k === 'duck') && Math.abs(row.gap.y - p.y) < row.gap.h ? null : k;
 }
 // May a close pass begin at s, at v m/s? Not in the first seconds, at the take-off, near the fork, nor when a row (or its sign) is due before the animals are gone.
-export function passFree({ rows, explore }, env, s, v, secs = PASS.secs, first = 5) {
-  const drop = env.sections[0].mode === 'run' ? env.sections[0].to : 0, gone = s + v * secs, clear = gone + v * PASS.calm[explore ? 'explore' : 'challenge'];
+export function passFree({ rows, easy }, env, s, v, secs = PASS.secs, first = 5) {
+  const drop = env.sections[0].mode === 'run' ? env.sections[0].to : 0, gone = s + v * secs, clear = gone + v * PASS.calm[easy ? 'easy' : 'full'];
   if (s < first * v || gone > env.length - FORK_FROM || (s < drop ? clear > drop : s < drop + 45)) return false;
   return !rows.some((q) => q.o.s1 > s - 5 && q.s < clear + (q.prompt === 'flap' ? 0.6 * v : 0)); // the sign to climb comes earlier
 }
-// Every stretch [s, to] of a leg where one may begin, s at a random place in it. `herd`: long enough for a group. `due`: the 2 to 4 of this ride (1 to 3 in challenge), at least PASS.apart seconds from each other; the others stand in for one that fell through.
+// Every stretch [s, to] of a leg where one may begin, s at a random place in it. `herd`: long enough for a group. `due`: the 2 to 4 of this ride (1 to 3 in an adventure), at least PASS.apart seconds from each other; the others stand in for one that fell through.
 export function passMoments(plan, env, seed) {
-  const r = rng(seed ^ 0x2c7e), drop = env.sections[0].mode === 'run' ? env.sections[0].to : 0, pace = (s) => (s < drop ? lerp(RUN_SPEED, RUN_SPEED_END, clamp(s / 700, 0, 1)) : FLY_SPEED + 1), all = [], hunt = plan.beats.find((b) => b.type === 'rex_chase');
-  let w = null; for (let s = 0; s < env.length; s++) if (passFree(plan, env, s, pace(s)) && !(hunt && s > hunt.s - HUNT[0] && s < hunt.s + HUNT[1])) { if (!w) all.push(w = { s, to: s, due: false }); w.to = s; } else w = null; // nobody dares to come near while the tyrannosaur hunts
+  const r = rng(seed ^ 0x2c7e), drop = env.sections[0].mode === 'run' ? env.sections[0].to : 0, at = (s) => (s < drop ? pace(env, s) : FLY_SPEED + 1), all = [], hunt = plan.beats.find((b) => b.type === 'rex_chase');
+  let w = null; for (let s = 0; s < env.length; s++) if (passFree(plan, env, s, at(s)) && !(hunt && s > hunt.s - HUNT[0] && s < hunt.s + HUNT[1])) { if (!w) all.push(w = { s, to: s, due: false }); w.to = s; } else w = null; // nobody dares to come near while the tyrannosaur hunts
   for (let i = all.length - 1; i >= 0; i--) if (all[i].to - all[i].s < 6) all.splice(i, 1); // too short to try twice
-  for (const m of all) { m.herd = passFree(plan, env, Math.ceil(m.s) + 8, pace(m.s), PASS.herd); m.s += (m.to - m.s) * 0.4 * r(); }
-  const due = []; for (const m of all.slice(!hunt && all.length > 3 && r() < 0.5 ? 1 : 0)) { const from = due.length ? due.at(-1).s + (PASS.apart + PASS.secs + 0.5) * pace(m.s) : 0; if (m.to - from > 6) { m.s = Math.max(m.s, from); due.push(m); } }
-  for (const n = (plan.explore ? 3 : 2) + (r() < 0.4), from = hunt ? 1 : 0; due.length > n;) due.splice(from + Math.floor(r() * (due.length - from)), 1); // the first one of a leg with a tyrannosaur is his
+  for (const m of all) { m.herd = passFree(plan, env, Math.ceil(m.s) + 8, at(m.s), PASS.herd); m.s += (m.to - m.s) * 0.4 * r(); }
+  const due = []; for (const m of all.slice(!hunt && all.length > 3 && r() < 0.5 ? 1 : 0)) { const from = due.length ? due.at(-1).s + (PASS.apart + PASS.secs + 0.5) * at(m.s) : 0; if (m.to - from > 6) { m.s = Math.max(m.s, from); due.push(m); } }
+  for (const n = (plan.easy ? 3 : 2) + (r() < 0.4) + (plan.panic ? 2 : 0), from = hunt ? 1 : 0; due.length > n;) due.splice(from + Math.floor(r() * (due.length - from)), 1); // the first one of a leg with a tyrannosaur is his
   for (const m of due) m.due = true;
   return all;
 }
+export const HUNTERS = new Set(['tyrannosaurus', 'nanuqsaurus']); // the one that hunts the player in its region: his passes come first
 // Who comes next: options [{ id, kind, n }] (n > 1: a herd), best first. A tyrannosaur that has not been there yet, then species seen least in this ride (all alike, however many ways they have), never the same species in the same way twice in a row if there is a choice. herd: it is the turn of a group.
 export function passOrder(options, past, r, herd) {
-  const last = past.at(-1), luck = {}, seen = (id) => past.filter((q) => q.id === id).length, mark = (o) => (o.id === 'tyrannosaurus' && !seen(o.id) ? 9 : 0) + ((o.n > 1) === herd) * 2 - seen(o.id) - (o.id === last?.id) * (o.kind === last?.kind ? 20 : 1) + (luck[o.id] ??= r()) + r() * 0.3;
+  const last = past.at(-1), luck = {}, seen = (id) => past.filter((q) => q.id === id).length, mark = (o) => (HUNTERS.has(o.id) && !seen(o.id) ? 9 : 0) + ((o.n > 1) === herd) * 2 - seen(o.id) - (o.id === last?.id) * (o.kind === last?.kind ? 20 : 1) + (luck[o.id] ??= r()) + r() * 0.3;
   return options.map((o) => [mark(o), o]).sort((a, b) => b[0] - a[0]).map((q) => q[1]);
 }
 // Next row whose end is still ahead of the player.

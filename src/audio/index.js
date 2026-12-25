@@ -4,14 +4,14 @@ import { on } from '../bus.js';
 
 const BASE = import.meta.env.BASE_URL + 'audio/';
 const FADE = 2.8, BED = 0.66;   // beds sit about 8 dB under the things that happen
-const TONAL = new Set(['amber', 'ring', 'discover', 'fork', 'win', 'ui_ok', 'ui_move']);          // no random pitch
+const TONAL = new Set(['coin', 'coins', 'ring', 'discover', 'fork', 'win', 'ui_ok', 'ui_move']);          // no random pitch
 const DUCK = { roar_big: [0.35, 2.6], bellow: [0.5, 2.2], discover: [0.5, 2.2], win: [0.25, 5], rockfall: [0.55, 2.5], hit: [0.55, 0.5], fork: [0.6, 1.2] };  // [bed level, seconds]
 // Seconds before the same sound may start again: a herd of ten is a rumble with single calls in it, not a wall of noise.
-const GAP = { bellow: 2.4, roar_big: 3, roar_small: 1.4, screech: 1.6, footstep: 0.075, creak: 0.8, splash: 0.15 };
+const GAP = { bellow: 2.4, roar_big: 3, roar_small: 1.4, screech: 1.6, footstep: 0.075, creak: 0.8, splash: 0.15, blast: 0.3, coin: 0.05, coins: 0.2, timber: 0.4, icebreak: 0.4, steam: 0.6, eat: 0.3 };
 const clamp01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
 
 export function createAudio() {
-  let ctx = null, output = null, master, bedBus, bedLow, duck, sfx, wind, water, bed = null, biome = null, wanted = null, volume = 0.8, manifest = null;
+  let ctx = null, output = null, master, bedBus, bedLow, duck, sfx, ear, under = false, wind, water, ice, bed = null, biome = null, wanted = null, volume = 0.8, manifest = null;
   let clock = 0, lastPhase = 0, voices = 0, musicGain = null, musicLevel = 0, duckUntil = 0;
   const buffers = new Map(), files = new Map(), lastTake = {}, lastAt = {};
 
@@ -35,12 +35,13 @@ export function createAudio() {
     const lim = ctx.createDynamicsCompressor(); lim.threshold.value = -8; lim.knee.value = 6; lim.ratio.value = 12; lim.attack.value = 0.003; lim.release.value = 0.18; lim.connect(ctx.destination); output = lim;
     master = gainNode(volume * volume * 1.6, lim);
     duck = gainNode(1, master); bedLow = ctx.createBiquadFilter(); bedLow.type = 'lowpass'; bedLow.frequency.value = 18000; bedLow.connect(duck);
-    bedBus = gainNode(BED, bedLow); sfx = gainNode(0.85, master); musicGain = gainNode(0, duck);
+    bedBus = gainNode(BED, bedLow); ear = ctx.createBiquadFilter(); ear.type = 'lowpass'; ear.frequency.value = 20000; ear.connect(master); sfx = gainNode(0.85, ear); musicGain = gainNode(0, duck);
     loop('wind_rush', duck).then((l) => (wind = l)).catch(() => {}); loop('water', bedBus).then((l) => (water = l)).catch(() => {});
+    loop('ice_slide', duck).then((l) => (ice = l)).catch(() => {});
     loop('music', musicGain).then((l) => { l.g.gain.value = 1; }).catch(() => {});
     manifestReady.then((m) => { for (const [n, k] of Object.entries(m.shots)) for (let i = 0; i < k; i++) buffer(`${n}_${i}`).catch((e) => console.warn(e.message)); }).catch(() => {});
     musicGain.gain.setTargetAtTime(musicLevel * 0.8, ctx.currentTime, 1.2);
-    if (wanted) crossfade(wanted);
+    if (under) ear.frequency.value = 900; if (wanted) crossfade(wanted);
   }
 
   async function crossfade(id) {
@@ -55,7 +56,7 @@ export function createAudio() {
   const audio = {
     get context() { return ctx; }, get output() { return output; },
     async unlock() { if (!ctx) build(); if (ctx.state !== 'running') await ctx.resume().catch(() => {}); return ctx.state === 'running'; },
-    setBiome(id) { if (id === wanted) return; wanted = id; if (ctx) crossfade(id); },
+    setBiome(id) { if (id === wanted) return; wanted = id; under = id === 'deep_sea'; ear?.frequency.setTargetAtTime(under ? 900 : 20000, ctx.currentTime, 0.6); if (ctx) crossfade(id); },
     setMusic(level) { musicLevel = level; if (ctx) musicGain.gain.setTargetAtTime(level * 0.8, ctx.currentTime, 1.2); },   // 1 menu/results, ~0.35 ride, 0 off
     setVolume(v) { volume = clamp01(v); if (ctx) master.gain.setTargetAtTime(volume * volume * 1.6, ctx.currentTime, 0.05); },
     pause(p) { if (ctx) p ? ctx.suspend() : ctx.resume(); },
@@ -72,7 +73,7 @@ export function createAudio() {
       p.then((b) => {
         const src = ctx.createBufferSource(), g = ctx.createGain(), sp = ctx.createStereoPanner(), near = 1 / (1 + distance / 30);
         src.buffer = b; src.playbackRate.value = rate * (TONAL.has(name) ? 1 : 0.95 + Math.random() * 0.1);
-        g.gain.value = gain * near * (name === 'amber' ? 0.55 : 1);   // up to two a second: a glint, not a melody
+        g.gain.value = gain * near * (name === 'coin' ? 0.6 : 1);   // up to two a second: a glint, not a melody
         sp.pan.value = Math.max(-1, Math.min(1, pan)); if (secs) { sp.pan.setValueAtTime(sp.pan.value, ctx.currentTime); sp.pan.linearRampToValueAtTime(to, ctx.currentTime + secs); }
         if (distance > 15) { const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = Math.max(900, 16000 * Math.exp(-distance / 70)); src.connect(f).connect(g); } else src.connect(g);
         g.connect(sp).connect(sfx); voices++; src.onended = () => { voices--; sp.disconnect(); };
@@ -103,7 +104,8 @@ export function createAudio() {
       if ((clock += dt) < 0.1) return;   // ten parameter updates a second are enough: targets glide
       clock = 0;
       const t = ctx.currentTime, k = clamp01(((s.speed ?? 0) - 7) / 27), h = clamp01((s.altitude ?? 0) / 160);
-      if (wind) { wind.g.gain.setTargetAtTime(k ** 1.4 * (s.airborne ? 0.62 : 0.25), t, 0.25); wind.src.playbackRate.setTargetAtTime(0.82 + 0.42 * k, t, 0.3); }
+      if (wind) { wind.g.gain.setTargetAtTime(k ** 1.4 * (under ? 0.1 : s.airborne ? 0.62 : 0.25), t, 0.25); wind.src.playbackRate.setTargetAtTime(0.82 + 0.42 * k, t, 0.3); }
+      if (ice) { ice.g.gain.setTargetAtTime(clamp01(s.slide ?? 0) * 0.95, t, 0.12); ice.src.playbackRate.setTargetAtTime(0.75 + 0.35 * k, t, 0.2); }
       if (water) water.g.gain.setTargetAtTime(clamp01(+(s.nearWater ?? 0)) * 1.1, t, 0.35);
       bedLow.frequency.setTargetAtTime(18000 * (1 - h) ** 2 + 2500, t, 0.4);
       bedBus.gain.setTargetAtTime(BED * (1 - 0.45 * h), t, 0.4);

@@ -8,24 +8,24 @@ import { createUI } from '/src/ui/index.js';
 import { on } from '/src/bus.js';
 const ui = window.ui = createUI(document.getElementById('ui')), q = new URLSearchParams(location.search);
 window.events = []; for (const e of ['start', 'pause', 'resume', 'quit', 'again', 'volume', 'recalibrate']) on('ui:' + e, (d) => window.events.push([e, d]));
-const save = { biomes: { jungle_river: 4, karst_lagoon: 2, banyan: 1, savanna: 1, cliff_caves: 1, volcano: 1, cloud_valley: 1 }, species: { pteranodon: 5, brachiosaurus: 4, parasaurolophus: 2, elasmosaurus: 1, triceratops: 1, tyrannosaurus: 1 }, routes: { 'jungle_river>karst_lagoon>cliff_caves>cloud_valley': 9200, 'jungle_river>banyan>savanna>volcano': 7000 } };
+const save = { coins: 900, mounts: { triceratops: 1 }, skins: {}, wear: {}, biomes: { jungle_river: 4, karst_lagoon: 2, banyan: 1, savanna: 1, cliff_caves: 1, volcano: 1, cloud_valley: 1 }, species: { pteranodon: 5, brachiosaurus: 4, parasaurolophus: 2, elasmosaurus: 1, triceratops: 1, tyrannosaurus: 1 }, routes: { 'jungle_river>karst_lagoon>cliff_caves>cloud_valley': 9200, 'jungle_river>banyan>savanna>volcano': 7000 } };
 // Fake player: landmarks (raw camera image, player's left at image right) for a lean and arm height.
 const pose = (lean = 0, arm = 0.2, crouch = 0) => { const p = Array.from({ length: 33 }, () => ({ x: .5, y: .5, visibility: 0 })), set = (i, x, y) => { p[i] = { x: .5 + x * .75, y: y + crouch, visibility: 1 }; }; const l = lean * .12;
   set(0, l * 1.4, .24); set(11, .085 + l, .36); set(12, -.085 + l, .36); set(13, .19 + l, .36 + arm * .4 - Math.max(0, -lean * .05)); set(14, -.19 + l, .36 + arm * .4 + lean * .05); set(15, .29 + l, .36 + arm); set(16, -.29 + l, .36 + arm); set(23, .055, .62); set(24, -.055, .62); set(25, .06, .8); set(26, -.06, .8); set(27, .06, .97); set(28, -.06, .97); return p; };
-const input = { present: true, confidence: 1, steer: 0, lift: 0, jump: 0, duck: false, flap: 0, flapPower: 0, glide: false, point: 0, handsUp: false };
+const input = { present: true, confidence: 1, steer: 0, lift: 0, jump: 0, duck: false, flap: 0, flapPower: 0, glide: false, point: 0, handsUp: false, clasp: 0 };
 const cam = document.createElement('canvas'); cam.width = 640; cam.height = 480; const cg = cam.getContext('2d'); cam.videoWidth = 640; cam.videoHeight = 480; cam.readyState = 4;
 cg.fillStyle = '#8b8377'; cg.fillRect(0, 0, 640, 480); cg.fillStyle = '#6d6258'; cg.fillRect(0, 380, 640, 100); cg.fillStyle = '#a9a294'; cg.fillRect(60, 60, 150, 200); cg.fillStyle = '#54493f'; cg.fillRect(470, 180, 130, 220);
 let lm = pose(); const camera = () => ui.camera(cam, input, lm);
-const hud = { score: 12480, amber: 47, lives: 2, mode: 'challenge', s: 610, length: 1500, speed: 24, altitude: 38, biomeName: 'Vịnh Đá Vôi', combo: 3 };
+const hud = { score: 12480, coins: 47, lives: 1.5, mode: 'explore', s: 610, length: 1500, speed: 24, altitude: 38, biomeName: 'Vịnh Đá Vôi', combo: 3, charge: 0.6 };
 const ride = (o = {}) => { ui.show('ride'); ui.hud({ ...hud, ...o }); ui.fork(null); ui.prompt(null); };
 let live = 0; const run = () => { camera(); live = requestAnimationFrame(run); };
-window.demo = { input, setPose: (...a) => { lm = pose(...a); }, live: () => { live || run(); },
-  loading: () => ui.show('loading', { progress: .62, label: 'Gọi khủng long về' }), menu: () => ui.show('menu', { save }), first: () => ui.show('menu', { save: { biomes: {}, species: {}, routes: {} } }),
+window.demo = { save, input, setPose: (...a) => { lm = pose(...a); }, live: () => { live || run(); },
+  loading: () => ui.show('loading', { progress: .62, label: 'Gọi khủng long về' }), menu: () => ui.show('menu', { save }), first: () => ui.show('menu', { save: { coins: 0, mounts: {}, skins: {}, wear: {}, biomes: {}, species: {}, routes: {} } }),
   calibrate: (step = 'stand') => { ui.show('calibrate', { step }); camera(); }, tutorial: () => { window.demo.live(); ui.tutorial().then((r) => { window.learned = r; }); },
-  ride: (o) => { ride(o); lm = pose(.6, -.1); camera(); }, explore: () => ride({ lives: null, altitude: 0, biomeName: 'Rừng Đa Cổ Thụ', s: 300, length: 1100 }), species: (id = 'triceratops') => { ride(); ui.species(id); }, prompt: (k) => { ride({ altitude: 0 }); ui.prompt(k); },
+  ride: (o) => { ride(o); lm = pose(.6, -.1); camera(); }, explore: () => ride({ mode: 'endless', lives: Infinity, altitude: 0, biomeName: 'Rừng Đa Cổ Thụ', s: 300, length: 1100 }), species: (id = 'triceratops') => { ride(); ui.species(id); }, prompt: (k) => { ride({ altitude: 0 }); ui.prompt(k); },
   fork: (k = -.6) => { ride({ s: 1330 }); ui.fork('cliff_caves', 'savanna', k); }, pause: () => { ride(); ui.show('pause'); }, map: () => ui.show('map', { save }), album: () => ui.show('album', { save }),
-  results: () => ui.show('results', { mode: 'challenge', finished: true, route: ['jungle_river', 'karst_lagoon', 'savanna', 'volcano'], species: ['brachiosaurus', 'elasmosaurus', 'triceratops', 'tyrannosaurus', 'pteranodon'], score: 18450, amber: 104, distance: 5400, time: 268, stars: 3, record: true, save }),
-  lost: () => ui.show('results', { mode: 'challenge', finished: false, over: true, route: ['jungle_river'], species: ['brachiosaurus'], score: 3150, amber: 21, distance: 1720, time: 91, stars: 0, record: false, save }) };
+  results: () => ui.show('results', { mode: 'explore', finished: true, route: ['jungle_river', 'karst_lagoon', 'savanna', 'volcano'], species: ['brachiosaurus', 'elasmosaurus', 'triceratops', 'tyrannosaurus', 'pteranodon'], score: 18450, coins: 104, distance: 5400, time: 268, stars: 3, record: true, save }),
+  lost: () => ui.show('results', { mode: 'explore', finished: false, over: true, route: ['jungle_river'], species: ['brachiosaurus'], score: 3150, coins: 21, distance: 1720, time: 91, stars: 0, record: false, save }) };
 if (q.get('bg')) document.getElementById('view').replaceWith(Object.assign(new Image(), { src: q.get('bg'), style: 'position:fixed;inset:0;width:100%;height:100%;object-fit:cover' }));
 else {
   const r = new THREE.WebGLRenderer({ canvas: document.getElementById('view') }), s = new THREE.Scene(), c = new THREE.PerspectiveCamera(68, innerWidth / innerHeight, .1, 100); r.toneMapping = THREE.ACESFilmicToneMapping;

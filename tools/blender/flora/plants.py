@@ -3,6 +3,7 @@ import sys, pickle, glob
 import numpy as np
 from PIL import Image
 from lib import *
+import sea
 
 R = np.random.default_rng(1)
 FL = L['leaf_broad']
@@ -425,8 +426,8 @@ KINDS = dict(tree_jungle_a=tree_jungle_a, tree_jungle_b=tree_jungle_b, banyan=ba
     rock_c=lambda: scan('rock_moss_set_02', 'rock_moss_set_02_rock13', 'moss2', 1.1, ROCK, .2), rock_d=lambda: scan('rock_moss_set_02', 'rock_moss_set_02_rock11', 'moss2', 1.15, ROCK, .14),
     boulder=lambda: scan('boulder_01', 'boulder_01', 'boulder', 1.6, (2600, 600, 120), .24), boulder_dry=lambda: scan('namaqualand_cliff_01', 'drone_rock_01', 'dry', .42, (2600, 600, 140), .06),
     log_a=lambda: scan('dead_tree_trunk_02', 'dead_tree_trunk_02', 'log_a', (1.2, 1.7, 1.7), (2600, 600, 90), .3, roll=-.13), log_b=lambda: scan('dead_tree_trunk', 'dead_tree_trunk', 'log_b', (1.8, 2.6, 2.6), (1800, 420, 70), .1),
-    stump=lambda: scan('tree_stump_01', 'tree_stump_01', 'stump', 1.35, (2600, 600, 110), .02), root=lambda: scan('root_cluster_01', 'root_cluster_01', 'root', 1.25, (4500, 1100, 260)), banyan_arch=banyan_arch, aerial=aerial, snake_root=snake_root)
-CLASS = {**{k: 'tree' for k in 'tree_jungle_a tree_jungle_b banyan palm tree_fern cycad conifer acacia vine banyan_arch aerial'.split()}, **{k: 'under' for k in 'fern broadleaf shrub shrub_dry'.split()}, 'grass': 'grass', 'grass_dry': 'grass', 'log_a': 'wood', 'log_b': 'wood', 'stump': 'wood', 'root': 'wood', 'snake_root': 'wood'}
+    stump=lambda: scan('tree_stump_01', 'tree_stump_01', 'stump', 1.35, (2600, 600, 110), .02), root=lambda: scan('root_cluster_01', 'root_cluster_01', 'root', 1.25, (4500, 1100, 260)), banyan_arch=banyan_arch, aerial=aerial, snake_root=snake_root, **sea.KINDS)
+CLASS = {**{k: 'tree' for k in 'tree_jungle_a tree_jungle_b banyan palm tree_fern cycad conifer acacia vine banyan_arch aerial'.split()}, **{k: 'under' for k in 'fern broadleaf shrub shrub_dry'.split()}, 'grass': 'grass', 'grass_dry': 'grass', 'log_a': 'wood', 'log_b': 'wood', 'stump': 'wood', 'root': 'wood', 'snake_root': 'wood', **{k: 'under' for k in sea.KINDS}}
 
 
 def pack():

@@ -1,6 +1,10 @@
 // Pure player physics in leg space: s = distance along the leg, u = lateral offset, y = absolute height.
 // No three imports: test/game.test.js runs this in node.
 export const RUN_SPEED = 14.5, RUN_SPEED_END = 18, FLY_SPEED = 22, FLY_MIN = 16.5, FLY_MAX = 36;
+export const SWIM = 0.74; // under water, as a share of the speed in the air
+export const SLIDE_SPEED = 31; // down an ice slide
+// Speed at a gallop, s metres into a leg. env.quick: some animals are faster.
+export const pace = (env, s) => lerp(RUN_SPEED, RUN_SPEED_END, clamp(s / 700, 0, 1)) + (env.quick ?? 0);
 export const JUMP_V = 10.4, GRAVITY = 21.5;
 export const JUMP_BUFFER = 0.28, COYOTE = 0.14, GRACE = 0.17, MERCY = 1.5, DUCK_HOLD = 0.35;
 export const FLOAT = 2;     // a jump up to this many seconds early is still carried over the obstacle
@@ -22,7 +26,7 @@ export function createPlayer() {
     s: 0, u: 0, y: 0, vu: 0, vy: 0, speed: 12, mode: 'fly', grounded: false, ground: 0,
     bank: 0, pitch: 0, steer: 0, duck: 0, ducking: false, duckHold: 0,
     jumpBuf: 0, coyote: 0, air: 0, floatTo: -1, boost: 0, flapV: 0, flapAge: 9, launch: 0,
-    mercy: 0, stagger: 0, pending: 0, pendingBox: null, squash: 0, inUpdraft: 0, phase: 0,
+    mercy: 0, stagger: 0, rush: 0, pull: 0, pending: 0, pendingBox: null, squash: 0, slide: 0, slope: 0, inUpdraft: 0, phase: 0,
   };
 }
 
@@ -31,7 +35,7 @@ export function place(p, env, s) {
   const c = env.corridor(s);
   Object.assign(p, createPlayer(), { s, mode: sectionAt(env.sections, s).mode });
   p.ground = env.groundY(env.cx(s), -s);
-  if (p.mode === 'run') { p.y = p.ground + (s < 5 ? 5 : 0); p.vy = s < 5 ? -1 : 0; p.speed = RUN_SPEED; p.grounded = s >= 5; } else { p.y = lerp(c.minY + 1.3, c.maxY - 1.8, env.cruise ?? 0.45); p.speed = FLY_SPEED; }
+  if (p.mode === 'run') { p.y = p.ground + (s < 5 ? 5 : 0); p.vy = s < 5 ? -1 : 0; p.speed = pace(env, 0); p.grounded = s >= 5; } else { p.y = lerp(c.minY + 1.3, c.maxY - 1.8, env.cruise ?? 0.45); p.speed = FLY_SPEED; }
 }
 
 // inp: { steer, lift, jump, flap (edges, booleans), power (0..1, strength of the wing beat), duck, glide }. aim: next row's fair line { u, y, ds, w, over } or null. ev(type, value) receives events.
@@ -43,16 +47,17 @@ export function step(p, inp, env, dt, aim, assist, ev) {
   p.squash += (0 - p.squash) * damp(7, dt); p.flapAge += dt;
 
   // --- lateral: lean sets a sideways speed, with inertia. Never leaves the corridor.
-  const fly = p.mode === 'fly', side = fly ? 14.5 : 9;
+  const fly = p.mode === 'fly', ice = !fly && !!env.slides?.some((q) => p.s > q.s0 && p.s < q.s1), side = fly ? 14.5 : 9;
+  p.slide += ((ice && p.grounded ? 1 : 0) - p.slide) * damp(ice ? 5 : 2.5, dt); // 0 gallop .. 1 sliding on its belly and claws: fast, and it drifts
   let want = p.steer * side;
   if (aim && assist > 0 && aim.ds > 2 && aim.ds < p.speed * 2.2) {
-    // Aim assist: full (explore) works unless the player clearly steers the other way, half (challenge) only helps a player who already steers.
+    // Aim assist: full (endless ride) works unless the player clearly steers the other way, less (adventure) only helps a player who already steers.
     const miss = aim.u - (p.u + p.vu * 0.25), t = aim.ds / p.speed;
     if (Math.abs(miss) > aim.w * 0.6 && p.steer * miss > (assist < 1 ? 0.04 : -0.25)) want += clamp(miss / Math.max(0.5, t), -1, 1) * assist * (fly ? 6 : 4);
   }
   const lim = Math.max(1, cor.half - EDGE);
   want = clamp(want, (-lim - p.u) * 3, (lim - p.u) * 3);
-  p.vu += (want - p.vu) * damp(fly ? 3.6 : 6.5, dt);
+  p.vu += (want - p.vu) * damp(fly ? 3.6 : lerp(6.5, 2.6, p.slide), dt);
   p.u = clamp(p.u + p.vu * dt, -cor.half, cor.half);
 
   // --- duck, with hold so that a flickering pose still counts
@@ -64,8 +69,9 @@ export function step(p, inp, env, dt, aim, assist, ev) {
   p.ground = env.groundY(env.cx(p.s) + p.u, -p.s);
 
   if (!fly) {
-    const target = lerp(RUN_SPEED, RUN_SPEED_END, clamp(p.s / 700, 0, 1)) * (p.stagger > 0 ? 0.55 : 1) + (p.boost > 0 ? 4 : 0);
-    p.speed += (target - p.speed) * damp(p.stagger > 0 ? 6 : 1.4, dt);
+    const target = (ice ? SLIDE_SPEED + p.duck * 4 : pace(env, p.s)) * (p.stagger > 0 ? 0.55 : 1) + (p.boost > 0 ? 4 : 0) + p.rush;
+    p.speed += (target - p.speed) * damp(p.stagger > 0 ? 6 : p.rush ? 5 : ice ? 1.9 : 1.4, dt);
+    p.slope += (Math.atan((env.groundY(env.cx(p.s + 6) + p.u, -p.s - 6) - p.ground) / 6) * p.slide - p.slope) * damp(5, dt);
     p.coyote = p.grounded ? COYOTE : Math.max(0, p.coyote - dt);
     // A wing beat works as a jump too: children mix them up.
     if ((p.jumpBuf > 0 || inp.flap) && p.coyote > 0) {
@@ -76,8 +82,8 @@ export function step(p, inp, env, dt, aim, assist, ev) {
     if (p.grounded) {
       const dy = p.ground - p.y;
       p.vy = dy / Math.max(dt, 1e-3);
-      p.y = dy < -0.6 ? p.y : p.ground;
-      if (dy < -0.6) { p.grounded = false; p.vy = 0; } // ran off a lip
+      p.y = dy < -0.6 - p.slide ? p.y : p.ground;
+      if (dy < -0.6 - p.slide) { p.grounded = false; p.vy = 0; } // ran off a lip
     } else {
       p.air += dt;
       // Opens the wings to float over the obstacle when the jump came early.
@@ -118,10 +124,10 @@ export function step(p, inp, env, dt, aim, assist, ev) {
     if (p.y < cor.minY + 0.5) { p.y = cor.minY + 0.5; p.vy = Math.max(p.vy, 0); }
     if (p.y > cor.maxY) p.y += (cor.maxY - p.y) * damp(3, dt);
     // Energy: height becomes speed and back, pulled to cruise by drag. No stall.
-    const cruise = FLY_SPEED + (p.boost > 0 ? 8 : 0) + (inp.glide ? 1.5 : 0);
-    p.speed += (-p.vy * 0.42 + (cruise - p.speed) * (p.boost > 0 ? 1.6 : 0.42)) * dt;
+    const cruise = FLY_SPEED * (env.swim ? SWIM : 1) + (p.boost > 0 ? 8 : 0) + (inp.glide ? 1.5 : 0) + p.rush;
+    p.speed += (-p.vy * 0.42 + (cruise - p.speed) * (p.rush ? 4 : p.boost > 0 ? 1.6 : 0.42)) * dt;
     if (p.stagger > 0) p.speed += (15 - p.speed) * damp(4, dt);
-    p.speed = clamp(p.speed, p.stagger > 0 ? 12 : FLY_MIN, FLY_MAX);
+    p.speed = clamp(p.speed, p.stagger > 0 ? 12 : FLY_MIN * (env.swim ? SWIM : 1), FLY_MAX + p.rush);
   }
   p.s += p.speed * dt;
   // Attitude for camera and mount.
@@ -129,30 +135,32 @@ export function step(p, inp, env, dt, aim, assist, ev) {
   p.pitch += ((fly ? Math.atan2(p.vy, p.speed) : p.grounded ? 0 : p.vy * 0.018) - p.pitch) * damp(4.5, dt);
 }
 
-// Player volume: smaller than the visible body (generous).
+// Player volume: smaller than the visible body (generous). p.tall: the rider sits this much higher, see mounts.js.
 export const BODY = { run: { w: 0.65, l: 0.9, lo: 0.35, hi: 2.35, duckHi: 1.35 }, fly: { w: 1.1, l: 1.2, lo: -0.6, hi: 0.9 } };
 export function overlaps(p, b, m = 0) {
-  const f = p.mode === 'fly', v = f ? BODY.fly : BODY.run, hi = f ? v.hi : p.ducking ? v.duckHi : v.hi;
+  const f = p.mode === 'fly', v = f ? BODY.fly : BODY.run, hi = f ? v.hi : (p.ducking ? v.duckHi : v.hi) + (p.tall ?? 0);
   return p.s + v.l + m > b.s0 && p.s - v.l - m < b.s1 && p.u + v.w + m > b.u0 && p.u - v.w - m < b.u1 && p.y + hi + m > b.y0 && p.y + v.lo - m < b.y1;
 }
 
-// Test the player against the obstacles around s. Returns 'hit' | 'near' | null and sets p.hitKind. rows are sorted by s.
+// Test the player against the obstacles around s. Returns 'hit' | 'near' | 'ram' (a wall that gave way) | null and sets p.hitKind, and p.hitBy (the obstacle) when it is touched. rows are sorted by s.
 export function collide(p, obstacles, dt, from = 0) {
   let res = null;
   for (let i = from; i < obstacles.length; i++) {
     const o = obstacles[i];
     if (o.s0 > p.s + 14) break;
     if (o.done) continue;
+    if (o.kind === 'barrier' && o.ready) { if (p.s + 2.6 > o.s0) { o.done = true; p.hitKind = o.kind; p.hitBy = o; return 'ram'; } continue; }
     let touching = false;
     for (const b0 of o.boxes) {
       const b = o.move ? o.move(b0, o.s - p.s, tmp) : b0;
       if (overlaps(p, b)) touching = true;
       else if (!o.near && overlaps(p, b, 1.3)) o.near = true;
     }
+    if (o.step) { if (p.s > o.s1 + 1.5) o.done = true; continue; } // a giant walks over it
     if (touching && p.mercy <= 0) {
       // Late jump / duck still counts for a moment: pose input is ~100 ms behind the body.
       o.touch = (o.touch || 0) + dt;
-      if (!o.late || p.mode === 'fly' || o.touch > GRACE) { o.done = true; p.hitKind = o.kind; p.hitU = (o.boxes[0].u0 + o.boxes[0].u1) / 2; return 'hit'; }
+      if (!o.late || p.mode === 'fly' || o.touch > GRACE) { o.done = true; p.hitKind = o.kind; p.hitBy = o; p.hitU = (o.boxes[0].u0 + o.boxes[0].u1) / 2; return 'hit'; }
     }
     if (p.s > o.s1 + 1.5) { o.done = true; if (o.near && !o.late && p.mercy <= 0) { p.hitKind = o.kind; res = 'near'; } }
   }

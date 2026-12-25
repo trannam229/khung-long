@@ -1,8 +1,8 @@
 // Keyboard control with the same input object as the camera.
-// Arrows/WASD steer + lift, Space jump and wing beat, Shift or S duck, G glide, Enter confirm (handsUp).
+// Arrows/WASD steer + lift, Space jump and wing beat, Shift or S duck, G glide, Enter confirm (handsUp), E the skill.
 import { createInput, neutralise } from './gestures.js';
 
-const USED = new Set(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'KeyA', 'KeyD', 'KeyW', 'KeyS', 'Space', 'ShiftLeft', 'ShiftRight', 'KeyG', 'Enter']);
+const USED = new Set(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'KeyA', 'KeyD', 'KeyW', 'KeyS', 'Space', 'ShiftLeft', 'ShiftRight', 'KeyG', 'KeyE', 'Enter']);
 
 export function createKeyboard(target = globalThis) {
   const input = createInput();
@@ -27,6 +27,7 @@ export function createKeyboard(target = globalThis) {
     if (e.target?.closest?.('input, select, textarea, button, a, [contenteditable]')) return; // menus keep their keys
     e.preventDefault?.();
     if (e.code === 'Space' && !held.has('Space')) { input.jump++; input.flap++; input.flapPower = 1; }
+    if (e.code === 'KeyE' && !held.has('KeyE')) input.clasp++;
     held.add(e.code);
   };
   const up = (e) => held.delete(e.code);
