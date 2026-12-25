@@ -40,7 +40,7 @@ export function createUI(root) {
   <section class="scr load" data-s="loading" hidden><div class="load-in"><p class="load-t" id="load-l"></p><progress max="1" value="0" aria-labelledby="load-l"></progress></div></section>
 
   <section class="scr menu" data-s="menu" hidden>
-    <form class="menu-in">
+    <form class="menu-in" id="menu-f">
       <h1>Cưỡi <br>Khủng Long</h1>
       <fieldset class="modes"><legend class="vh">Kiểu chơi</legend>
         <label><input type="radio" name="mode" value="explore" checked><b>Phiêu lưu ngắm cảnh</b><span>Thong thả, không sợ va chạm</span></label>
@@ -57,6 +57,9 @@ export function createUI(root) {
       <p class="note cam-only">Hình ảnh chỉ được xử lý ngay trên máy này, không lưu và không gửi đi đâu.</p>
       <p class="note key-only"><span><kbd>←</kbd><kbd>→</kbd> rẽ</span> <span><kbd>↑</kbd><kbd>↓</kbd> lên, xuống</span> <span><kbd>Space</kbd> nhảy, đập cánh</span> <span><kbd>Shift</kbd> cúi</span> <span><kbd>G</kbd> lượn</span> <span><kbd>Esc</kbd> tạm dừng</span></p>
     </form>
+    <fieldset class="lands" form="menu-f"><legend>Xuất phát từ</legend><div class="lands-in">
+      ${LANDS.map((id) => `<label><input type="radio" name="start" value="${id}" form="menu-f"${id === START ? ' checked' : ''}>${biomePic(id)}<span>${BIOMES[id].name}</span></label>`).join('')}
+    </div></fieldset>
     <nav class="menu-nav" aria-label="Sổ hành trình">
       <button type="button" data-go="map"><b>Bản đồ</b><span data-f="lands"></span></button>
       <button type="button" data-go="album"><b>Bộ sưu tập</b><span data-f="kinds"></span></button>
@@ -146,10 +149,11 @@ export function createUI(root) {
   }
   form.addEventListener('submit', (e) => {
     e.preventDefault(); const d = new FormData(form); setControl(d.get('control')); seated = d.get('pos') === 'seated';
-    store?.setItem('ckl:ui', JSON.stringify({ mode: d.get('mode'), control, pos: d.get('pos'), learn: !!d.get('learn') }));
-    sound('ui_ok'); emit('ui:start', { mode: d.get('mode'), control, seated });
+    store?.setItem('ckl:ui', JSON.stringify({ mode: d.get('mode'), control, pos: d.get('pos'), start: d.get('start'), learn: !!d.get('learn') }));
+    sound('ui_ok'); emit('ui:start', { mode: d.get('mode'), control, seated, start: d.get('start') });
   });
   try { const p = JSON.parse(store?.getItem('ckl:ui') ?? '{}'); for (const [k, v] of Object.entries(p)) if (form.elements[k]?.length) form.elements[k].value = v; form.elements.learn.checked = p.learn !== false; } catch { /* damaged preference: defaults stay */ }
+  { const id = new URLSearchParams(location.search).get('biome'); if (BIOMES[id]) form.elements.start.value = id; } // a link to one region
   form.addEventListener('change', () => { sound('ui_move'); setControl(form.elements.control.value); if (control === 'camera') warm(); });
   setControl(form.elements.control.value);
   // The recogniser needs seconds to load. Fetch it while the player reads the menu, after the first frames have settled.

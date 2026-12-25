@@ -29,6 +29,8 @@ npm run preview   # chạy thử dist/ tại http://localhost:5181
 | Chọn nút (tạm dừng, kết quả) | Đưa một tay sang ngang; giơ hai tay để đồng ý | Phím mũi tên, `Enter` |
 | Tạm dừng | | `Esc` hoặc `P` |
 
+Ở màn hình đầu, chọn vùng muốn xuất phát trong 8 vùng (mặc định là Sông Rừng Rậm). Chỉ chuyến đi từ Sông Rừng Rậm về tới tổ mới được tính là một trong 8 lộ trình trên bản đồ. Mở thẳng một vùng bằng link: thêm `?biome=volcano`.
+
 Hai kiểu chơi: **Phiêu lưu ngắm cảnh** (không sợ va chạm, hợp với trẻ nhỏ; sao dành cho việc về tới tổ, gặp từ 4 loài, nhặt từ 90 hổ phách) và **Thử thách** (ba mạng, tính điểm và sao).
 
 ## Đặt camera

@@ -258,13 +258,14 @@ export async function startGame(mods, { canvas, uiRoot, video, fatal }) {
   }
 
   // ---- UI actions ----
+  let from = startId; // the region this ride starts in; flying again starts there too
   let starting = false, ticket = 0; // going back to the camp voids a start that still waits for the camera prompt or the model
   async function start(o = {}) {
     if (starting) return; starting = true; const mine = ++ticket, stale = () => mine !== ticket;
     try {
-      audio.unlock(); mode = o.mode === 'challenge' ? 'challenge' : 'explore'; control = o.control === 'camera' && !q.has('nocam') ? 'camera' : 'keyboard';
+      audio.unlock(); mode = o.mode === 'challenge' ? 'challenge' : 'explore'; if (BIOMES[o.start]) from = o.start; control = o.control === 'camera' && !q.has('nocam') ? 'camera' : 'keyboard';
       if (control === 'camera' && !(await openCamera(o.seated, o.again, stale))) { if (stale()) return; control = 'keyboard'; emit('pose:off', {}); ui.toast('Chơi bằng bàn phím: mũi tên để bay, phím cách để nhảy, Shift để cúi.'); }
-      await begin(startId, 0);
+      await begin(from, 0);
     } catch (e) { if (!stale()) failed(e); } finally { if (!stale()) starting = false; }
   }
   // The camera or the tracker is gone in the middle of things: the keyboard takes over, and a ride waits until the player has read why.

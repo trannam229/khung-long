@@ -150,3 +150,9 @@ test('close passes: clear of rows, far apart, a tyrannosaur first where one live
   for (let i = 0; i < 60; i++) { const o = passOrder(options, past, r, i % 3 === 2)[0], last = past.at(-1); if (!i) assert.equal(o.id, 'tyrannosaurus'); assert.ok(o.id !== last?.id || o.kind !== last?.kind); if (i % 3 === 2 && i < 9) assert.ok(o.n > 1); herds += o.n > 1; past.push(o); }
   assert.ok(herds > 10); assert.equal(new Set(past.map((o) => o.id)).size, 3);
 });
+
+test('a ride from one region at the end counts for the album, not as a whole route', () => {
+  const ls = { d: {}, getItem(k) { return this.d[k] ?? null; }, setItem(k, v) { this.d[k] = v; } }, save = loadSave(ls);
+  for (const route of [['volcano'], routesFrom(START)[0]]) { const r = newRun('explore'); for (const id of route) endLeg(r, id, 1000); r.finished = true; mergeRun(save, r, ls); }
+  assert.deepEqual(Object.keys(save.routes), [routesFrom(START)[0].join('>')]); assert.equal(save.runs, 2);
+});

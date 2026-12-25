@@ -88,7 +88,7 @@ ui.fork(left, right, lean)  // two biome cards, lean -1..1 fills the chosen side
 ui.camera(video, input, landmarks) // small mirrored preview with skeleton
 ui.toast(text)
 ```
-UI actions are emitted on the bus as `ui:start {mode, control:'camera'|'keyboard', seated}`, `ui:pause`, `ui:resume`, `ui:quit`, `ui:again`, `ui:volume {v}`, `ui:recalibrate`. Readable from 2-3 m away, usable by keyboard, `prefers-reduced-motion` honoured, WCAG AA contrast.
+UI actions are emitted on the bus as `ui:start {mode, control:'camera'|'keyboard', seated, start: biomeId}`, `ui:pause`, `ui:resume`, `ui:quit`, `ui:again`, `ui:volume {v}`, `ui:recalibrate`. Readable from 2-3 m away, usable by keyboard, `prefers-reduced-motion` honoured, WCAG AA contrast.
 
 ### audio: `src/audio/**`, `public/audio/**`, `dev/audio.html`
 Made with the `earshot` skill. `createAudio() -> audio`; `audio.unlock()`, `audio.setBiome(id)`, `audio.update(dt, { speed, airborne, altitude, wingPhase, nearWater })`, `audio.play(name, { pan, gain, rate })`, `audio.setVolume(v)`. Names: `flap`, `footstep`, `jump`, `land`, `hit`, `amber`, `ring`, `discover`, `roar_big`, `roar_small`, `bellow`, `screech`, `splash`, `rockfall`, `ui_move`, `ui_ok`, `fork`, `win`.
