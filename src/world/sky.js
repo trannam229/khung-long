@@ -54,7 +54,7 @@ export function createSky(renderer) {
       for (let i = 0; i < w * h; i++) if (f(d[i * 4 + 1]) >= lim) { mu += i % w; mv += (i / w) | 0; n++; }
       t.wrapS = THREE.RepeatWrapping; t.minFilter = t.magFilter = THREE.LinearFilter; t.generateMipmaps = false; t.needsUpdate = true; renderer.initTexture(t);
       return { tex: t, sunAz: ((mu / n + 0.5) / w - 0.5) * Math.PI * 2, sunEl: Math.PI / 2 - (mv / n + 0.5) / h * Math.PI, max: f(max) };
-    }));
+    }).catch((e) => { cache.delete(name); throw e; }));
     return cache.get(name);
   }
   // Direction to the sun for a look. az is measured from the heading (-Z), positive to the right.

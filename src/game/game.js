@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { BIOMES, LEGS, START } from '../biomes.js';
 import { emit, on } from '../bus.js';
 import { createPlayer, place, step, collide, hit, clamp, damp, lerp, smooth } from './physics.js';
-import { planLeg, createBot, nextRow, signFor, ram, COST, FORK_FROM, FORK_LOCK } from './plan.js';
+import { planLeg, createBot, nextRow, signFor, ram, FORK_FROM, FORK_LOCK } from './plan.js';
 import { buildObstacles, disposeObstacles, tickLava, doomRock } from './obstacles.js';
 import { createDoom } from './doom.js';
 import { createFx, createPickups } from './fx.js';
@@ -32,8 +32,7 @@ export async function startGame(mods, { canvas, uiRoot, video, fatal }) {
   // Real progress: every loader reports into its own share.
   const share = { world: [0.2, 0], flora: [0.3, 0], dinos: [0.2, 0], leg: [0.3, 0] };
   let label = 'Đánh thức thế giới tiền sử', shown = -1;
-  const progress = (k, v, text) => { share[k][1] = Math.max(share[k][1], clamp(v || 0, 0, 1)); if (text) label = text; const p = Object.values(share).reduce((a, [w, x]) => a + w * x, 0); if (p - shown > 0.004 || p === 1) { shown = p; ui.show('loading', { progress: p, label }); } };
-  progress('world', 0);
+  const progress = (k, v, text) => { share[k][1] = Math.max(share[k][1], clamp(v || 0, 0, 1)); if (text) label = text; const p = Object.values(share).reduce((a, [w, x]) => a + w * x, 0); if ((auto || wish) && (p - shown > 0.004 || p === 1)) { shown = p; ui.show('loading', { progress: p, label }); } };
 
   let renderer;
   try { renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', stencil: false }); } catch (e) { console.error(e); fatal('Trình duyệt này không mở được đồ hoạ 3D (WebGL 2). Hãy bật tăng tốc phần cứng hoặc dùng Chrome, Edge, Safari bản mới.'); return; }
@@ -51,7 +50,8 @@ export async function startGame(mods, { canvas, uiRoot, video, fatal }) {
   // Reallocating the canvas blocks for 120-420 ms, so only a new window size does that. Adaptive steps change the targets inside world.resize(); its last pass scales the picture to the canvas.
   const setRatio = renderer.setPixelRatio, setSize = renderer.setSize; renderer.setPixelRatio = renderer.setSize = () => {};
   function scale() { world.resize(innerWidth, innerHeight, res.dpr); dirty = true; }
-  function resize() { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); setRatio.call(renderer, Math.max(res.dpr, res.max)); setSize.call(renderer, innerWidth, innerHeight, false); scale(); }
+  function fit() { const r = Math.max(res.dpr, res.max); if (canvas.width === Math.floor(innerWidth * r) && canvas.height === Math.floor(innerHeight * r)) return; setRatio.call(renderer, r); setSize.call(renderer, innerWidth, innerHeight, false); }
+  function resize() { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); fit(); scale(); }
   function adapt(ms, dt) {
     if (state === 'transition' || state === 'boot' || q.has('dpr')) return;
     if (ms > 6) res.tick = Math.min(res.tick, ms);
@@ -70,8 +70,17 @@ export async function startGame(mods, { canvas, uiRoot, video, fatal }) {
   const player = createPlayer(), wp = new THREE.Vector3(), rt = new THREE.Vector3();
   const sound = (name, obj, gain = 1, more) => { let pan = 0, distance = 0; if (obj) { obj.getWorldPosition(wp).sub(camera.position); rt.set(1, 0, 0).applyQuaternion(camera.quaternion); distance = wp.length(); pan = clamp(wp.dot(rt) / Math.max(distance, 1), -1, 1); } audio.play(name, { pan, gain, distance, ...more }); };
 
-  const flora = await mods.loadFlora(renderer, (v) => progress('flora', v, 'Trồng rừng cổ đại')); progress('flora', 1);
-  const world = await mods.createWorld({ renderer, scene, camera, quality, flora, onProgress: (v) => progress('world', v) }); progress('world', 1, 'Gọi khủng long về');
+  // The menu opens at once over a still picture of the garden; the 3D garden loads behind it. `up` = it stands.
+  let garden = null, up = auto, view = null, wish = null; // view: what the page wants to see. wish: a start pressed too early, it follows as soon as it can
+  on('ui:look', (o) => { view = o; if (up) garden?.look(o).catch((e) => { console.warn(e); ui.toast('Không tải được con này. Hãy kiểm tra mạng.'); }); });
+  on('ui:buy', ({ mount, skin }) => { const ok = rules.buy(save, skin ? mount + '/' + skin : mount, skin ? SKINS[skin].price : MOUNTS[mount].price, storage); if (ok && skin) rules.wear(save, mount, skin, storage); if (ok) garden?.refresh(); sound(ok ? 'coins' : 'hit_soft'); });
+  on('ui:wear', ({ mount, skin }) => rules.wear(save, mount, skin, storage));
+  on('ui:start', (o) => { if (up) return start(o); wish = o; shown = -1; progress('world', 0); });
+  if (auto) progress('world', 0); else { ui.show('menu', { save }); await new Promise((r) => setTimeout(r, 30)); } // let it be painted
+
+  fit(); // now, while the graphics card has nothing to do: later it would have to finish all its work first
+  const plants = mods.loadFlora(renderer, (v) => progress('flora', v, 'Trồng rừng cổ đại')); plants.catch(() => {}); // createWorld waits for them
+  const world = await mods.createWorld({ renderer, scene, camera, quality, flora: plants, onProgress: (v) => progress('world', v) }), flora = await plants; progress('flora', 1); progress('world', 1, 'Gọi khủng long về');
   const startId = BIOMES[q.get('biome')] && (auto || unlocked(save, q.get('biome'))) ? q.get('biome') : START;
   // Species are loaded per leg and dropped when no longer needed: 2048 px skins of all ten would not fit the texture budget.
   const packs = new Map(), dinos = { spawn: (id) => packs.get(id).spawn(id) }, riders = new Map(); // pack -> the saddled animal
@@ -86,7 +95,7 @@ export async function startGame(mods, { canvas, uiRoot, video, fatal }) {
   res.dpr = +(q.get('dpr') ?? res.dpr); resize(); const sight = createSight(renderer, camera, () => world.post.target().depthTexture);
   addEventListener('resize', () => { resize(); garden?.refresh(); });
 
-  const garden = auto ? null : createGarden({ mods, renderer, scene, camera, world, save, warm, sound });
+  if (!auto) garden = createGarden({ mods, renderer, scene, camera, world, save, warm, sound });
 
   // ---- stage = one leg with everything the game adds to it ----
   function makeEnv(leg, biome, { tall = 0, quick = 0, giant = false }) {
@@ -221,7 +230,7 @@ export async function startGame(mods, { canvas, uiRoot, video, fatal }) {
     readInput(dt, row, autopilot);
     if (row) { aim.u = row.gap.u; aim.y = row.gap.y; aim.w = row.gap.w; aim.h = row.gap.h; aim.over = row.gap.over; aim.ds = row.s - p.s; }
     if (chosen) { aim.u = chosen.dir * env.corridor(p.s).half * 0.6; aim.y = null; aim.w = 1; aim.ds = 12; }
-    saddleUp(true); if (inp.skill && play && state !== 'transition' && !dying && ram(row, p)) { if (!row.o.told) { row.o.told = true; sound('roar_small', null, 0.6); rig.mount.strike?.('ram', 1.1); setPrompt(null); } }
+    saddleUp(true); if ((inp.skill || skill.active) && play && state !== 'transition' && !dying && ram(row, p)) { if (!row.o.told) { row.o.told = true; sound('roar_small', null, 0.6); rig.mount.strike?.('ram', 1.1); setPrompt(null); } }
     else if (inp.skill && play && state !== 'transition' && !dying && skill.fire(p, fx, rig)) { healed = 0; emit('game:skill', { id: stage.id }); setPrompt(null); }
     if (play) skill.before(p, inp, dt); else p.rush = p.pull = 0;
     const assist = mode === 'endless' ? 1 : 0.7, n = dt > 0.02 ? 2 : 1;
@@ -230,20 +239,22 @@ export async function startGame(mods, { canvas, uiRoot, video, fatal }) {
 
     if (play && state !== 'transition') {
       const r = collide(p, plan.obstacles, dt);
-      if (r === 'ram') { skill.burst(p.hitBy, p, fx, true); rig.shake(0.7); rig.kick(2); p.squash = 0.6; }
+      if (r === 'ram') { skill.burst(p.hitBy, p, fx); rig.shake(0.7); rig.kick(2); p.squash = 0.6; }
+      else if (r === 'block') { rig.shake(0.5); rig.kick(2); sound('hit', null, 0.6); }
       else if (r === 'hit') {
-        const cost = COST[p.hitKind] ?? 0.5, soft = mode === 'endless' || cost < 1, sign = row?.prompt ?? (row && row.gap.u < p.u ? 'left' : 'right');
-        hit(p, soft); if (p.hitKind === 'barrier') { skill.burst(p.hitBy, p, fx, false); } rules.addHit(run, cost); hurt = mode === 'endless' ? 0 : 0.5 + cost / 2; if (p.hitKind === 'hunter') sound('eat', null, 1); rig.shake(soft ? 0.4 : 0.85); rig.kick(soft ? 1.8 : 3); sound('hit', null, soft ? 0.5 : 1); emit('game:hit', { kind: p.hitKind }); fx.dustAt(wx(), p.y + 1, -p.s - 1.5, 12, 0.8, 3);
+        const soft = mode === 'endless', sign = row?.prompt ?? (row && row.gap.u < p.u ? 'left' : 'right');
+        hit(p, soft); rules.addHit(run); hurt = soft ? 0 : 1; if (p.hitKind === 'hunter') sound('eat', null, 1); rig.shake(soft ? 0.4 : 0.85); rig.kick(soft ? 1.8 : 3); sound('hit', null, soft ? 0.5 : 1); emit('game:hit', { kind: p.hitKind }); fx.dustAt(wx(), p.y + 1, -p.s - 1.5, 12, 0.8, 3);
         missed = 1.9; missedSign = sign; setPrompt(null);
         if (run.over) { dying = 0.001; slow = 1.6; pace = 0.42; }
       } else if (r === 'near') { rules.addNear(run); ui.toast('Sát nút! +' + 25 * run.combo); sound('ring', null, 0.35); }
       // Telegraph: 1.8-2.5 s ahead, longer for small children.
       const edge = (env.sections[0].to < env.length ? env.sections[0].to : 1e9) - p.s, tt = row ? (row.s - p.s) / p.speed : 99; const k = p.mode === 'run' && edge < p.speed * 2.2 ? 'flap' : signFor(p, row, mode === 'endless' ? 2.5 : 2.2);
-      const due = state === 'fork' || (cardFor > 0 && k !== 'flap') ? null : k; let note = null;
+      const due = state === 'fork' || (cardFor > 0 && k !== 'flap' && !p.wall) ? null : k; let note = null;
       // After a bump: what would have helped. On long clear stretches: arms out to glide, twice a leg.
       missed -= dt; hintT -= dt; hintIn -= dt; if (inp.glide) hintT = Math.min(hintT, 0.4);
       if (state === 'ride' && !due && missed <= 0 && hintT <= 0 && hintIn < 0 && hints < 2 && p.mode === 'fly' && p.air > 1.5 && tt > 4.6 && cardFor <= 0 && !stage.herd.passing && clock - tempted > 1 && !inp.glide) { hintT = 2.4; hintIn = 14; hints++; }
       let show = due; if (!due && state === 'ride') { if (missed > 0 && !run.over && cardFor <= 0 && !stage.herd.pass) { show = missedSign; note = NEXT_TIME[show]; } else if (hintT > 0) show = 'glide'; }
+      if (p.wall && show === 'skill') note = control === 'camera' ? 'Đường bị chặn: chụm hai tay để phá' : 'Đường bị chặn: bấm E để phá';
       if (note !== shownNote) { shownNote = note; prompt = undefined; } setPrompt(show, note, due === 'jump' || due === 'duck' ? tt - 0.35 : 0);
     }
     for (const it of stage.obstacles) { const d = it.o.s - p.s, v = d > -14 && d < 330; it.group.visible = v; if (v) it.update?.(p, dt, fx, camera); }
@@ -286,11 +297,8 @@ export async function startGame(mods, { canvas, uiRoot, video, fatal }) {
     sound('win'); emit('game:results', data); state = 'results'; setPrompt(null); ui.show('results', data); run = null;
   }
   // Back in the garden. The last region stays in memory: flying there again starts at once.
-  function home() { if (stage) { skill.stop(); if (stage.root) stage.root.visible = false; } rig.holder.visible = fx.points.visible = false; fade = 1; fadeColor.set('#0f1612'); garden.enter(); audio.setBiome('karst_lagoon'); }
+  function home() { if (stage) { skill.stop(); if (stage.root) stage.root.visible = false; } rig.holder.visible = fx.points.visible = false; fade = 1; fadeColor.set('#0f1612'); garden.enter(); garden.fill(); audio.setBiome('karst_lagoon'); }
   addEventListener('pointerdown', () => audio.unlock(), { once: true }); addEventListener('keydown', () => audio.unlock(), { once: true });
-  on('ui:look', (o) => garden?.look(o).catch((e) => { console.warn(e); ui.toast('Không tải được con này. Hãy kiểm tra mạng.'); }));
-  on('ui:buy', ({ mount, skin }) => { const ok = rules.buy(save, skin ? mount + '/' + skin : mount, skin ? SKINS[skin].price : MOUNTS[mount].price, storage); if (ok && skin) rules.wear(save, mount, skin, storage); if (ok) garden.refresh(); sound(ok ? 'coins' : 'hit_soft'); });
-  on('ui:wear', ({ mount, skin }) => rules.wear(save, mount, skin, storage));
 
   // ---- UI actions ----
   let from = startId; // the region this ride starts in; flying again starts there too
@@ -322,9 +330,9 @@ export async function startGame(mods, { canvas, uiRoot, video, fatal }) {
   }
   async function begin(id, s) {
     const seed = +(q.get('seed') ?? (Math.random() * 1e6) | 0), show = (v) => ui.show('loading', { progress: v, label: 'Dựng ' + BIOMES[id].name });
-    fadeColor.set('#dfe6e6'); state = 'boot'; fade = 1; garden?.leave(); rig.holder.visible = fx.points.visible = true; if (!auto) show(0); world.eager = true;
+    fadeColor.set('#dfe6e6'); state = 'boot'; fade = 1; canvas.classList.add('on'); /* covers the still picture while the loading screen hides both */ garden?.leave(); rig.holder.visible = fx.points.visible = true; if (!auto) show(0); world.eager = true; const skies = world.loadSkies(); skies.catch(() => {});
     if (stage?.id === id) { const m = pick(id); clear(stage); await needSpecies(needs(id, m)); stage.mount = m; stage.env = makeEnv(stage.leg, BIOMES[id], MOUNTS[m]); await populate(stage, seed); stage.root.visible = true; activate(stage, s); dropSpecies(needs(id, m)); } else activate(await loadStage(id, seed, show), s);
-    world.eager = false;
+    await skies; world.eager = false;
     heard(kb.input, seen.k); skill.fill(1); pressed = false;
     run = rules.newRun(mode); hud.mode = mode; hurt = dying = 0; cardFor = lookIn = 0; if (card) card.hidden = true; missing = 0; here = 1; pauseNext = false; state = 'ride'; ui.show('ride'); arrive(id);
   }
@@ -336,7 +344,7 @@ export async function startGame(mods, { canvas, uiRoot, video, fatal }) {
   const toMenu = () => { ticket++; starting = false; bank(); hurt = dying = slow = missed = 0; here = 1; returning = false; setPrompt(null); ui.fork(null); pose?.stop(); audio.pause(false); state = 'menu'; home(); ui.show('menu', { save }); };
   // An endless ride ends when the player says so: the region it stopped in counts too.
   const land = () => { hurt = dying = slow = missed = 0; here = 1; returning = false; ui.fork(null); audio.pause(false); run.route.push(stage.id); run.distance += player.s; finish(); };
-  on('ui:start', start); on('ui:pause', pause); on('ui:resume', resume); on('ui:quit', () => (mode === 'endless' && run && state === 'pause' ? land() : toMenu())); on('ui:again', () => { ui.fork(null); start({ mode, control, again: true }); });
+  on('ui:pause', pause); on('ui:resume', resume); on('ui:quit', () => (mode === 'endless' && run && state === 'pause' ? land() : toMenu())); on('ui:again', () => { ui.fork(null); start({ mode, control, again: true }); });
   on('ui:recalibrate', async () => { if (pose && control === 'camera' && await pose.calibrate()) ui.toast('Đã căn lại tư thế'); });
   addEventListener('keydown', (e) => { if (e.repeat) return; if (e.code === 'Escape' || e.code === 'KeyP') state === 'pause' ? resume() : pause(); });
   document.addEventListener('visibilitychange', () => { if (document.hidden) { pause(); audio.pause(true); } else { last = performance.now(); if (state !== 'pause') audio.pause(false); } });
@@ -353,7 +361,7 @@ export async function startGame(mods, { canvas, uiRoot, video, fatal }) {
   function lobby(ms, draw) {
     const t0 = performance.now(), raw = Math.min(ms / 1000, 0.05); adapt(ms, raw); fps += (1000 / Math.max(ms, 1) - fps) * 0.05; renderer.info.reset(); tickLava(raw);
     garden.update(raw); fade = Math.max(0, fade - raw * 1.6); FX.speed = FX.hurt = 0; FX.fade = fade; world.setFx(FX); AU.speed = AU.altitude = AU.slide = 0; AU.airborne = false; AU.nearWater = 0.35; audio.update(raw, AU);
-    if (!draw) return; world.update(raw, camera); js += (performance.now() - t0 - js) * 0.05; world.render(raw); info.calls = renderer.info.render.calls; info.triangles = renderer.info.render.triangles; if (++frames === 4) window.__ready = true;
+    if (!draw) return; world.update(raw, camera); js += (performance.now() - t0 - js) * 0.05; world.render(raw); info.calls = renderer.info.render.calls; info.triangles = renderer.info.render.triangles; if (++frames === 4) { window.__ready = true; canvas.classList.add('on'); }
   }
   function advance(ms, draw) {
     if (state === 'menu') return lobby(ms, draw); if (!stage || state === 'boot') return;
@@ -383,7 +391,7 @@ export async function startGame(mods, { canvas, uiRoot, video, fatal }) {
     world.update(dt, camera);
     js += (performance.now() - t0 - js) * 0.05;
     world.render(dt); info.calls = renderer.info.render.calls; info.triangles = renderer.info.render.triangles;
-    if (++frames === 4) window.__ready = true;
+    if (++frames === 4) { window.__ready = true; canvas.classList.add('on'); }
   }
 
   window.__game = {
@@ -402,7 +410,9 @@ export async function startGame(mods, { canvas, uiRoot, video, fatal }) {
     const b = BIOMES[startId], m = q.get('mode'); mode = q.get('play') ?? 'explore'; share.leg[1] = 1;
     await begin(startId, +(q.get('s') ?? (m === 'fly' && b.sections[0].mode === 'run' ? b.sections[0].to + 60 : 0)));
   } else {
-    progress('dinos', 0, 'Mở cổng vườn thú cưỡi'); await garden.load(7, Object.keys(MOUNTS).filter((m) => owned(save, m)), progress); home(); state = 'menu'; ui.show('menu', { save });
+    progress('dinos', 0, 'Mở cổng vườn thú cưỡi'); await garden.load(7, (v) => progress('leg', v)); for (let v; v !== view;) await garden.look(v = view); progress('dinos', 1); // the page may ask for another animal meanwhile
+    home(); fade = 0; up = true; state = 'menu'; if (wish) start(wish); // fade: the picture under the canvas already shows the garden
+    audio.preload(); world.loadSkies().catch((e) => console.warn(e));
   }
   last = performance.now(); requestAnimationFrame(frame);
 }

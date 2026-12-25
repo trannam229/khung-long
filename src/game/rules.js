@@ -1,7 +1,7 @@
 // Score, lives, stars, save file. Pure: storage is passed in.
 import { BIOMES, LEGS } from '../biomes.js';
 import { unlocked } from '../mounts.js';
-export const START_LIVES = 3; // hearts, counted in halves
+export const START_LIVES = 3; // a hit takes a whole one, whatever heals gives back half
 const KEY = 'cuoi-khung-long';
 
 // Two ways to ride. 'explore' (Phiêu lưu): three hearts, dangers, opens new regions. 'endless' (Bất tận): cannot be lost, for looking around and collecting coins.
@@ -16,8 +16,7 @@ export const addSpecies = (r, id) => { if (r.species.includes(id)) return false;
 // Returns 'heart' or the number of coins.
 const COINS = { food: 5, ring: 3, ram: 5, eat: 10 };
 export function feed(r, kind) { r.fed++; if (r.lives < START_LIVES) { r.lives += 0.5; return 'heart'; } r.coins += COINS[kind]; return COINS[kind]; }
-// cost in hearts: half for a bump, a whole one for teeth, fire and falls.
-export function addHit(r, cost = 0.5) { r.hits++; r.chain = 0; r.combo = 1; r.lives = Math.max(0, r.lives - cost); r.over = r.lives === 0; }
+export function addHit(r) { r.hits++; r.chain = 0; r.combo = 1; r.lives = Math.max(0, r.lives - 1); r.over = r.lives === 0; }
 export const endLeg = (r, id, length) => { r.route.push(id); r.distance += length; r.score += 250; };
 // Three goals, one star each: [text, reached].
 export const goals = (r) => [['Về tới tổ', r.finished && r.mode === 'explore'], ['Gặp từ 4 loài', r.species.length >= 4], ['Nhặt từ 100 xu cổ', r.coins >= 100]];

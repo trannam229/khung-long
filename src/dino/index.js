@@ -157,7 +157,7 @@ export async function loadDinos(renderer, ids, onProgress = () => {}, { light = 
   detail.wrapS = detail.wrapT = THREE.RepeatWrapping; await prepTexture(detail, renderer);
   const find = (scene) => { let m; scene.traverse((o) => { if (o.isSkinnedMesh) m = o; }); return m; };
   const gltf = Object.fromEntries(await Promise.all(files.map(async (f) => { const g = await loader.loadAsync(DIR + f + '.glb'); onProgress(++done / files.length); return [f, g]; })));
-  const leather = gears.length && await new THREE.TextureLoader().loadAsync('/tex/brown_leather/nor.jpg');
+  const leather = gears.length && await new THREE.TextureLoader().loadAsync('/tex/brown_leather/nor.avif');
   if (leather) { leather.wrapS = leather.wrapT = THREE.RepeatWrapping; await prepTexture(leather, renderer); for (const g of gears) await prepMaterial(find(gltf[g].scene).material, renderer); }
   // The baked wing beat squeezes the camber of the wing skin to -0.35 (mount) and 0.1 (pteranodon): the skin turns inside out or folds flat and its normals point down or sideways (torn pale strip on the upstroke).
   for (const id of ['mount', 'mount.light', 'pteranodon', ...(light ? ['pteranodon.lod1'] : [])]) for (const t of gltf[id]?.animations.find((c) => c.name === 'fly').tracks ?? []) if (/^web.*scale$/.test(t.name)) t.values = t.values.map((v, i) => (i % 3 === 1 && v < 1 ? (1 + v) / 2 : v));

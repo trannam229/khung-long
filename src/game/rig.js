@@ -33,7 +33,7 @@ export function createRig(scene, camera, sun) {
       const air = p.mode === 'fly', x = env.cx(p.s) + p.u;
       fly += ((air ? 1 : 0) - fly) * damp(2.2, dt);
       // Heading: the path ahead plus the sideways drift.
-      const look = p.speed * 0.55 + 4, slope = (env.cx(p.s + look) - env.cx(p.s)) / look, side = p.vu / p.speed;
+      const look = p.speed * 0.55 + 4, slope = (env.cx(p.s + look) - env.cx(p.s)) / look, side = p.vu / Math.max(p.speed, 12);
       const want = -Math.atan(slope) - clamp(side, -0.7, 0.7) * (air ? 0.45 : 0.32);
       if (yaw === null) { yaw = want; fly = air ? 1 : 0; }
       yaw += (want - yaw) * damp(4.5, dt);
@@ -80,7 +80,7 @@ export function createRig(scene, camera, sun) {
         idle = beats > 0 ? 0 : idle + dt; if (idle > 7) beats = 2; // long level flight needs a stroke now and then
         next = beats > 0 ? 'fly' : 'glide';
       }
-      else if (!p.grounded) next = 'jump'; else if (p.ducking || p.slide > 0.5) next = 'duck'; else { next = 'run'; rate = Math.min(1.7, p.speed / (mount.meta?.runSpeed ?? 15)); /* a giant's legs do not whirl */ }
+      else if (!p.grounded) next = 'jump'; else if (p.ducking || p.slide > 0.5) next = 'duck'; else if (p.wall && p.speed < 5) next = 'idle'; else { next = 'run'; rate = Math.min(1.7, p.speed / (mount.meta?.runSpeed ?? 15)); /* a giant's legs do not whirl */ }
       if (next !== clip) { mount.play(next, { fade: next === 'jump' || next === 'duck' ? 0.12 : next === 'glide' ? 0.55 : 0.28, rate }); if (next === 'fly') wing = 0; clip = next; }
       st.bank = -p.bank; /* mount module: + = right */ st.pitch = p.pitch; st.flap = Math.max(0, 1 - p.flapAge * 1.6); st.lean = p.steer;
       mount.update(dt, st);

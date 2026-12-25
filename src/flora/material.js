@@ -127,7 +127,7 @@ export function floraMaterial(leaf0) {
 }
 
 // ------------------------------------------------------------ impostors: AZ x EL views per kind, baked from LOD0 at load time
-export function bakeImpostors(renderer, kinds, leaf0) {
+export async function bakeImpostors(renderer, kinds, leaf0) {
   const W = 3072; let x = 0, y = 0, rowH = 0; const cells = [];
   for (const k of [...kinds].sort((a, b) => b.cfg.imp - a.cfg.imp)) {
     const c = k.cfg.imp, w = c * AZ, h = c * EL.length; if (x + w > W) { x = 0; y += rowH; rowH = 0; } cells.push({ k, c, x, y }); rowH = Math.max(rowH, h); x += w;
@@ -154,6 +154,9 @@ export function bakeImpostors(renderer, kinds, leaf0) {
       void main() { float al = textureLod(a, v, 0.).a; for (float l = 0.; l < 7.; l++) { vec4 c = textureLod(a, v, l); if (c.a > .02 || l == 6.) { vec4 n = textureLod(b, v, l); float q = max(c.a, .001); o0 = vec4(c.rgb / q, al); o1 = n / q; return; } } }`,
   });
   const scene = new THREE.Scene(), mesh = new THREE.Mesh(undefined, mat), cam = new THREE.OrthographicCamera(); mesh.frustumCulled = false; scene.add(mesh);
+  mesh.geometry = kinds[0].geo[0]; { const was = renderer.getRenderTarget(); renderer.setRenderTarget(raw); const ready = renderer.compileAsync(scene, cam); renderer.setRenderTarget(was); await ready; }
+  // The graphics card still has 120 MB of leaves to swallow; the first draw of a new shader would stop the page until that is done.
+  { const gl = renderer.getContext(), done = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); gl.flush(); while (gl.getSyncParameter(done, gl.SYNC_STATUS) === gl.UNSIGNALED) await new Promise((r) => setTimeout(r, 8)); gl.deleteSync(done); }
   const old = { rt: renderer.getRenderTarget(), auto: renderer.autoClear, col: renderer.getClearColor(new THREE.Color()), al: renderer.getClearAlpha(), sh: renderer.shadowMap.autoUpdate };
   renderer.shadowMap.autoUpdate = false; renderer.setClearColor(0, 0); raw.scissorTest = true; raw.viewport.set(0, 0, W, H); raw.scissor.set(0, 0, W, H); renderer.setRenderTarget(raw); renderer.clear(); renderer.autoClear = false;
   cells.forEach(({ k, c, x: cx, y: cy }, row) => {

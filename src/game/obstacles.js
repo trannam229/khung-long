@@ -29,7 +29,7 @@ const texCache = new Map();
 export function tex(name, map, renderer) {
   const key = `${name}/${map}`;
   if (!texCache.has(key)) {
-    const t = new THREE.TextureLoader().load(`${import.meta.env.BASE_URL}tex/${key}.jpg`);
+    const t = new THREE.TextureLoader().load(`${import.meta.env.BASE_URL}tex/${key}.avif`);
     t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; if (map === 'diff') t.colorSpace = THREE.SRGBColorSpace;
     texCache.set(key, t);
   }
@@ -100,8 +100,8 @@ function displaced(geo, fn) {
 }
 // Rock column with the same erosion shapes as the world's towers.
 const TOWER = { red_canyon: 'mesa', savanna: 'mesa', volcano: 'basalt', meteor_day: 'basalt', cloud_valley: 'pillar' };
-function pillarGeometry(r, h, seed, kind) {
-  const t = { kind, r, h, seed: seed % 97 }, rows = clamp(Math.round(h / 0.62), 24, 260), cols = clamp(Math.round(r * 9), 32, 56), pos = [], idx = [];
+function pillarGeometry(r, h, seed, kind, step = 1) { // step 2: half as fine, for walls of many
+  const t = { kind, r, h, seed: seed % 97 }, rows = clamp(Math.round(h / 0.62 / step), 24, 260 / step), cols = clamp(Math.round(r * 9 / step), 32 / step, 56 / step), pos = [], idx = [];
   for (let i = 0; i <= rows; i++) for (let j = 0; j <= cols; j++) {
     const k = 1 - Math.pow(1 - i / rows, 1.25), a = ((j % cols) / cols) * Math.PI * 2, d = lerp(r * (1.02 - 0.24 * k) * Math.sqrt(1 - Math.pow(k, 7)), towerRadius(t, a, k), clamp(r / 9, 0.5, 1)) * (1 + clamp(((1 - k) * h) / r - 8, 0, 26) * 0.035);
     pos.push(Math.cos(a) * d, k * h, Math.sin(a) * d);
@@ -327,15 +327,22 @@ export async function buildObstacles(plan, env, biomeId, { flora, dinos, root, s
         break;
       }
       case 'barrier': {
-        const it = o.items[0], W = it.w / 2, tall = it.top - it.y; item.ice = BIOMES[biomeId].swim || biomeId === 'polar_night';
+        const it = o.items[0], W = it.w / 2, tall = it.top - it.y, swim = BIOMES[biomeId].swim, air = !swim && biomeId !== 'jungle_river' && it.top > gy + 9 + (env.tall ?? 0); item.ice = swim || (biomeId === 'polar_night' && !air);
+        if (air) { // in the air: columns of the region's own rock, shoulder to shoulder up to the ceiling and lower towards both ends
+          const half = W - 3, low = Math.min(gy, env.waterY ?? 1e9) - 2.5, k = it.top - low > 90 ? 1.6 : 1, parts = []; item.stone = true; // k: from the floor of a deep valley fewer and thicker ones
+          for (let row = 0; row < 2; row++) for (let u = -half - 7 + row * 2.7 * k; u < half + 8; u += 5.4 * k * R(0.9, 1.1)) { const top = it.top + R(0, 3) - Math.max(0, Math.abs(u) - half) * 3, foot = Math.min(low, ground(clamp(u, -20, 20), 0) - 2); parts.push(withMat(pillarGeometry(R(3.4, 4.2) * k, top - foot, o.seed + parts.length * 7, tower, 2)).translate(u, foot, (row - 0.5) * 3 + R(-0.3, 0.3))); }
+          const m = mesh(mergeGeometries(parts), rock); g.add(m); if (green) tufts(m, 14, 0, 0, 0.7, 1.4);
+          break;
+        }
         if (item.ice) { // slabs of glacier ice side by side, the joints closed by smaller ones
           const parts = []; if (tall > 12) { // under water: ice broken off a berg, lump on lump up to the light
             for (let y = Math.min(it.y, ground(0, 0)), k = 0; y < it.top; y += 3.6, k++) for (let u = -W + (k % 2) * 2.4; u < W; u += 4.6) { const q = R(2.2, 4.4); parts.push(blockGeometry(o.seed + parts.length, 5).scale(q * 1.15, q * R(0.7, 1.3), q * R(0.5, 0.8)).rotateZ(R(-0.6, 0.6)).rotateY(R(-0.8, 0.8)).translate(u + R(-0.9, 0.9), y + R(-0.8, 0.8), R(-1.4, 1.2))); }
           } else for (let u = -W, i = 0; u < W; i++) { const w = R(1.3, 2.3) * (tall > 12 ? 1.8 : 1), foot = Math.min(ground(clamp(u, -9, 9), 0), it.y + 0.5), h = tall * R(0.82, 1.08) + it.y - foot; parts.push(blockGeometry(o.seed + i, 8).scale(w * 0.78, h * 0.6, R(0.7, 1.1)).rotateZ(R(-0.07, 0.07)).rotateY(R(-0.5, 0.5)).translate(u + w / 2, foot + h * 0.42, R(-0.35, 0.35))); if (i % 2) parts.push(blockGeometry(o.seed + 60 + i, 4).scale(R(0.5, 1), R(0.5, 1.3), R(0.5, 0.9)).translate(u, foot + 0.4, R(0.7, 1.4))); u += w; }
           g.add(mesh(mergeGeometries(parts), iceMat()));
         } else { // storm wood: whole trunks thrown across each other, up to over the rider's head
-          for (let k = 0, y = it.y; y < it.top - 0.5; k++) { let x = -W - R(0, 3); while (x < W) { const m = prop(flora, r() < 0.5 ? 'log_a' : 'log_b', true), h = R(0.95, 1.3), q = h / m.userData.size.y, len = m.userData.size.x * q; m.scale.setScalar(q); m.rotation.set(r() * 6.3, R(-0.12, 0.12) + (r() < 0.5 ? Math.PI : 0), R(-0.1, 0.1)); m.position.y = h * 0.5; const u = x + len / 2; at(m, u, Math.max(y, ground(clamp(u, -8, 8), 0)) - 0.1, R(-0.35, 0.35) + (k % 2) * 0.4); x += len * 0.8; } y += 0.88; }
+          const thick = tall > 9 ? 1.65 : 1; /* a jam as high as the river forest */ for (let k = 0, y = it.y; y < it.top - 0.5; k++) { let x = -W - R(0, 3); while (x < W) { const m = prop(flora, r() < 0.5 ? 'log_a' : 'log_b', true), h = R(0.95, 1.3) * thick, q = h / m.userData.size.y, len = m.userData.size.x * q; m.scale.setScalar(q); m.rotation.set(r() * 6.3, R(-0.12, 0.12) + (r() < 0.5 ? Math.PI : 0), R(-0.1, 0.1)); m.position.y = h * 0.5; const u = x + len / 2; at(m, u, Math.max(y, ground(clamp(u, -8, 8), 0)) - 0.1, R(-0.35, 0.35) + (k % 2) * 0.4); x += len * 0.8; } y += 0.88 * thick; }
           const parts = []; for (let i = 0; i < 11; i++) { const u = R(-W, W) * 0.8, y = lerp(it.y, it.top, R(0.2, 0.9)), side = r() < 0.5 ? -1 : 1; parts.push(limbGeometry([V(u, y, 0), V(u + R(-1, 1), y + R(0.2, 1), side * 0.9), V(u + R(-1.6, 1.6), y + R(0.5, 1.9), side * R(1.3, 2.1))], R(0.1, 0.2), 0.03, o.seed + i, 14, 8)); }
+          if (thick > 1) for (const e of [-1, 1]) for (const q of [0.2, 0.62, 1]) { const u = e * (W - 3) * q, foot = Math.min(ground(clamp(u, -20, 20), 0), it.y) - 2; parts.push(limbGeometry([V(u, foot, 0.9), V(u - e * R(0, 1), lerp(foot, it.top, 0.5), 1), V(u - e * R(0.5, 2), it.top + R(0, 2), 0.8)], 0.75, 0.3, o.seed + parts.length, 40, 12)); } // standing trunks that hold the jam
           g.add(mesh(mergeGeometries(parts), woodMaterial())); if (green) for (let i = 0; i < 7; i++) tops.push([['fern', 'shrub'][i % 2], R(-W, W) * 0.7, null, R(-1.6, -0.9), R(0.5, 0.9)]);
         }
         break;

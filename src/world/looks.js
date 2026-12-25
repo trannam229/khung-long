@@ -95,7 +95,7 @@ export const LOOKS = {
   },
   polar_night: { // snow = cover on upward faces, ice = z where rock turns into glacier ice, sky.aurora = northern lights
     A: lay('sand', 3.4, [2.3, 2.45, 2.7], 0), B: lay('sand', 6.5, [2.1, 2.25, 2.55], 0), C: lay('mud', 2.6, [2.1, 2.05, 2.1], 0.2), rock: lay('face', 7, [0.7, 0.74, 0.82], 0.3),
-    stone: [0.12, 0.125, 0.135], wood: [0.15, 0.13, 0.12], moss: 0, mossTint: [1, 1, 1], streak: 0.2, strata: 0, far: 'ice', forest: [0.1, 0.1, 0.1], snow: 1, ice: -984,
+    stone: [0.12, 0.125, 0.135], wood: [0.15, 0.13, 0.12], moss: 0, mossTint: [1, 1, 1], streak: 0.2, strata: 0, far: 'ice', forest: [0.1, 0.1, 0.1], snow: 1, ice: -1844,
     sun: { az: 48, elev: 15, color: [1, 0.68, 0.52], power: 4.5 }, env: 1.9, bounce: [0.2, 0.27, 0.38], sky: { tint: [0.6, 0.84, 1.3], sat: 0.9, gain: 0.16, aurora: 2.4 },
     fog: [0.0007, 30, 18, 0.0003], fogTint: [0.85, 0.95, 1.12], fogSun: 0.3,
     vol: { density: 0.0011, amb: 0.8, h: 14, y: 18, noise: 0.9, scale: 50, shaft: 1.4, cloud: 0, cy: 0, ch: 1 },

@@ -23,12 +23,12 @@ export function createSkill(scene, layer = 0) {
   const PLAIN = 0, WOOD = 1, ICE = 2;
   function chip(x, y, z, n, size, vx, vz, c = PLAIN, long = 1) { for (let i = 0; i < n; i++) { const b = bits[next = (next + 1) % CHIPS]; b.on = R(1.6, 2.6); b.p.set(x + R(-1, 1) * size * 2, y + R(-0.6, 1) * size * 2, z + R(-1, 1) * size); b.v.set(vx + R(-7, 7), R(3, 12), vz + R(-8, 5)); b.s = size * R(0.12, 0.42); b.w = R(3, 11); b.kind = c; b.long = long * R(0.8, 1.2); } }
   // An obstacle gives way: thrown aside, toppled, or, if it is an animal, chased off. From here on its own update does the falling.
-  function smash(item, p, how, fx, good = true) {
+  function smash(item, p, how, fx) {
     const { o, group } = item; if (o.broken || FIRM.has(o.kind) || CRACK.has(o.kind)) return; o.broken = o.done = true;
     const env = st.env, x0 = group.position.x, z0 = group.position.z, ground = env.groundY(x0, z0), it = o.items[0], side = Math.sign((it.u ?? 0) - p.u) || (Math.random() < 0.5 ? -1 : 1), y = it.y1 != null ? lerp(ground, it.y1, 0.6) : (it.y ?? ground) + 0.6; let k = 0;
-    if (o.kind === 'barrier') { // the wall bursts: long splinters of wood, or shards of ice
-      const half = env.corridor(o.s).half, n = 15, cold = item.ice; for (let i = 0; i < n; i++) { const u = lerp(-half, half, i / (n - 1)), h = it.top - it.y; for (const q of [0.2, 0.55, 0.85]) chip(x0 + u, it.y + Math.min(h, 14) * q + (h > 14 ? h * 0.3 : 0), z0, 3, cold ? 1.5 : 0.75, u * 1.1, -R(12, 26), cold ? ICE : WOOD, cold ? 1.4 : 4.5); if (st.wet) for (let j = 0; j < 4; j++) fx.bubble(x0 + u, lerp(it.y, it.top, Math.random()), z0, R(0.06, 0.2), 4); else if (cold) fx.steam(x0 + u, it.y + R(0.5, 3), z0, R(1, 4), 1.4); else fx.dustAt(x0 + u, it.y + R(0.4, 3), z0, 2, 1.8, 5); }
-      fx.sound(cold ? 'icebreak' : 'timber', null, 1); fx.sound('hit', null, 0.7); fx.shake(0.6); group.visible = false; item.update = () => { group.visible = false; }; if (good) hooks.fed('ram'); return;
+    if (o.kind === 'barrier') { // the wall bursts: long splinters of wood, blocks of stone, or shards of ice
+      const half = env.corridor(o.s).half, n = 15, cold = item.ice, big = cold || item.stone, tall = it.top - it.y, foot = tall > 14 ? clamp(p.y - 7, it.y, it.top - 14) : it.y; for (let i = 0; i < n; i++) { const u = lerp(-half, half, i / (n - 1)); for (const q of [0.2, 0.55, 0.85]) chip(x0 + u, foot + Math.min(tall, 14) * q, z0, 3, big ? 1.5 : 0.75, u * 1.1, -R(12, 26), cold ? ICE : item.stone ? PLAIN : WOOD, big ? 1.4 : 4.5); if (st.wet) for (let j = 0; j < 4; j++) fx.bubble(x0 + u, lerp(it.y, it.top, Math.random()), z0, R(0.06, 0.2), 4); else if (cold) fx.steam(x0 + u, it.y + R(0.5, 3), z0, R(1, 4), 1.4); else fx.dustAt(x0 + u, it.y + R(0.4, 3), z0, 2, 1.8, 5); }
+      fx.sound(cold ? 'icebreak' : item.stone ? 'rockfall' : 'timber', null, 1); fx.sound('hit', null, 0.7); fx.shake(0.6); group.visible = false; item.update = () => { group.visible = false; }; hooks.fed('ram'); return;
     }
     if (o.kind === 'geyser' || o.kind === 'twister') { fx.whoosh?.(side * 0.3, side, 1.2, 0.8); item.update = () => { group.visible = false; }; hooks.fed('ram'); return; }
     if (o.kind === 'hunter') { // even the hunter thinks better of it
@@ -59,8 +59,8 @@ export function createSkill(scene, layer = 0) {
     stage(s, h) { st = s; hooks = h; skill.stop(); },
     stop() { t = -1; wave = null; landed = chewed = false; for (const r of rings) r.visible = false; if (st?.prey) st.prey.object.visible = false; prey = null; },
     fill(v) { charge = clamp(charge + v, 0, 1); },
-    // A wall that the mount runs into, told to or not.
-    burst(o, p, fx, good) { const item = st.obstacles.find((i) => i.o === o); if (item) smash(item, p, 'shatter', fx, good); },
+    // A wall that the mount rams.
+    burst(o, p, fx) { const item = st.obstacles.find((i) => i.o === o); if (item) smash(item, p, 'shatter', fx); },
     // Returns true when it goes off.
     fire(p, fx, rig) {
       if (!mount || t >= 0 || charge < 1 || !st) return false;

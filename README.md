@@ -32,7 +32,7 @@ npm run preview   # chạy thử dist/ tại http://localhost:5181
 
 ## Hai chế độ
 
-**Phiêu lưu**: ba trái tim, bốn vùng rồi về tổ. Cuối mỗi vùng là một ngã rẽ, hai bên là hai vùng ngẫu nhiên; nghiêng người để chọn. Tới một vùng lần đầu là mở khóa vùng đó trên bản đồ. Đường có nhiều vật cản và hiểm nguy (T. rex chặn đường, đá lăn, cây đổ, băng nứt…). Nhặt thịt hoặc hoa quả, ăn mồi, húc đổ vật chắn và chui qua vòng gió đều hồi nửa trái tim.
+**Phiêu lưu**: ba trái tim, bốn vùng (mỗi vùng hơn hai phút) rồi về tổ. Trúng đòn nào cũng mất một tim. Cuối mỗi vùng là một ngã rẽ, hai bên là hai vùng ngẫu nhiên; nghiêng người để chọn. Tới một vùng lần đầu là mở khóa vùng đó trên bản đồ. Đường có nhiều vật cản và hiểm nguy (T. rex chặn đường, đá lăn, cây đổ, băng nứt…). Nhặt thịt hoặc hoa quả, ăn mồi, húc đổ vật chắn và chui qua vòng gió đều hồi nửa trái tim. Tường cây, đá, băng chắn kín đường thì chỉ kỹ năng mới phá được: chụm hai tay (hoặc phím E). Chưa phá thì con vật đứng chờ trước tường.
 
 **Bất tận**: thong thả ngắm cảnh, không mất tim, đi mãi trong các vùng đã mở. Vòng gió, mồi và vật húc đổ đều cho xu. Bấm Tạm dừng rồi Kết thúc chuyến đi để xem kết quả.
 

@@ -111,7 +111,7 @@ test('cliffs match the sections; ice slides', () => {
   for (const [id, b] of Object.entries(BIOMES)) { const L = makeLayout(id, 3); assert.equal(b.sections.at(-1).to, b.length); assert.equal(L.drop, b.sections.length > 1 ? b.sections[0].to : 0, id); if (id !== 'polar_night') assert.equal(L.slides.length, 0); }
   for (const seed of [1, 2, 3, 4, 5, 7, 42]) {
     const L = makeLayout('polar_night', seed), g = (s, u = 0) => L.groundY(L.cx(s) + u, -s), it = scatterLeg(L, kinds); let r = it.next(); while (!r.done) r = it.next();
-    assert.equal(L.slides.length, 2);
+    assert.equal(L.slides.length, 3);
     for (const { s0, s1 } of L.slides) {
       assert.ok(s1 - s0 >= 130 && s1 - s0 <= 170 && s1 < L.drop - 60); const fall = g(s0) - g(s1); assert.ok(fall > 25 && fall < 38, `falls ${fall}`);
       let top = 0; for (let s = s0; s < s1; s += 2) { const a = Math.atan((g(s) - g(s + 2)) / 2) * 57.3; top = Math.max(top, a); assert.ok(a > -2 || s > s1 - 8 || s < s0 + 8, `uphill at ${s}`); for (const u of [-4.5, 4.5]) assert.ok(Math.abs(g(s, u) - g(s)) < 0.35, 'chute is level across'); assert.ok(Math.abs(L.cx(s + 2) - 2 * L.cx(s) + L.cx(s - 2)) / 4 < 0.006, 'bend'); }

@@ -73,12 +73,11 @@ export async function loadLayers(renderer, onProgress) {
   const u = { a: { value: null }, b: { value: null } };
   const m1 = fsMat('uniform sampler2D a, b; void main(){ gl_FragColor = vec4(texture(a, vUv).rgb, texture(b, vUv).r); }', u);
   const m2 = fsMat('uniform sampler2D a, b; void main(){ gl_FragColor = vec4(texture(a, vUv).rg, texture(b, vUv).g, 1.); }', u);
-  const tl = new THREE.TextureLoader(); let done = 0;
+  const load = async (url) => createImageBitmap(await (await fetch(url, { priority: 'low' })).blob(), { imageOrientation: 'flipY', premultiplyAlpha: 'none', colorSpaceConversion: 'none' }); let done = 0; // decodes beside the main thread, after what the open menu needs
   await Promise.all(LAYERS.map(async (name, i) => {
-    const [d, no, arm] = await Promise.all(['diff', 'nor', 'arm'].map((f) => tl.loadAsync(`/tex/${name}/${f}.jpg`)));
-    for (const t of [d, no, arm]) { t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; }
+    const [d, no, arm] = await Promise.all(['diff', 'nor', 'arm'].map((f) => load(`/tex/${name}/${f}.avif`).then((b) => Object.assign(new THREE.Texture(b), { flipY: false, generateMipmaps: false, minFilter: THREE.LinearFilter, needsUpdate: true }))));
     u.a.value = d; u.b.value = arm; fsDraw(renderer, m1, col, i); u.a.value = no; fsDraw(renderer, m2, nrm, i);
-    for (const t of [d, no, arm]) t.dispose();
+    for (const t of [d, no, arm]) { t.dispose(); t.image.close(); }
     onProgress?.(++done / n);
   }));
   renderer.setRenderTarget(null); m1.dispose(); m2.dispose();

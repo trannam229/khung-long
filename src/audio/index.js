@@ -15,8 +15,8 @@ export function createAudio() {
   let clock = 0, lastPhase = 0, voices = 0, musicGain = null, musicLevel = 0, duckUntil = 0;
   const buffers = new Map(), files = new Map(), lastTake = {}, lastAt = {};
 
-  const file = (n) => { if (!files.has(n)) files.set(n, fetch(BASE + n + '.m4a').then((r) => { if (!r.ok) throw new Error(`audio ${n}: ${r.status}`); return r.arrayBuffer(); })); return files.get(n); };
-  const manifestReady = fetch(BASE + 'manifest.json').then((r) => r.json()).then((m) => { manifest = m; for (const [n, k] of Object.entries(m.shots)) for (let i = 0; i < k; i++) file(`${n}_${i}`).catch(() => {}); return m; });
+  const file = (n) => { if (!files.has(n)) files.set(n, fetch(BASE + n + '.m4a', { priority: 'low' }).then((r) => { if (!r.ok) throw new Error(`audio ${n}: ${r.status}`); return r.arrayBuffer(); })); return files.get(n); };
+  const manifestReady = fetch(BASE + 'manifest.json').then((r) => r.json()).then((m) => (manifest = m));
   manifestReady.catch((e) => console.warn('audio off:', e.message));
   async function buffer(n) {   // decoded once; the compressed copy is dropped
     if (!buffers.has(n)) buffers.set(n, file(n).then((a) => ctx.decodeAudioData(a)).finally(() => files.delete(n)));
@@ -55,6 +55,7 @@ export function createAudio() {
 
   const audio = {
     get context() { return ctx; }, get output() { return output; },
+    preload() { if (!ctx) manifestReady.then((m) => { for (const [n, k] of Object.entries(m.shots)) for (let i = 0; i < k; i++) file(`${n}_${i}`).catch(() => {}); }).catch(() => {}); }, // once nothing more urgent is loading
     async unlock() { if (!ctx) build(); if (ctx.state !== 'running') await ctx.resume().catch(() => {}); return ctx.state === 'running'; },
     setBiome(id) { if (id === wanted) return; wanted = id; under = id === 'deep_sea'; ear?.frequency.setTargetAtTime(under ? 900 : 20000, ctx.currentTime, 0.6); if (ctx) crossfade(id); },
     setMusic(level) { musicLevel = level; if (ctx) musicGain.gain.setTargetAtTime(level * 0.8, ctx.currentTime, 1.2); },   // 1 menu/results, ~0.35 ride, 0 off

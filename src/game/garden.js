@@ -18,7 +18,7 @@ export function createGarden({ mods, renderer, scene, camera, world, save, warm,
   function bring(id) {
     if (!loading.has(id)) loading.set(id, (async () => {
       const { pack } = MOUNTS[id], d = (await mods.loadDinos(renderer, [pack], undefined, { light: true })).spawn(pack), pad = leg.pads[PADS.indexOf(id)], g = new THREE.Group(), box = new THREE.Box3().setFromObject(d.object, true), corners = [0, 1, 2, 3, 4, 5, 6, 7].map((i) => new THREE.Vector3(i & 1 ? box.min.x : box.max.x, i & 2 ? box.min.y : box.max.y, i & 4 ? box.min.z : box.max.z)); // as it stands there, wings folded
-      d.object.position.set(pad.x, pad.y + (pad.kind === 'sea' ? afloat(id, d) : 0), pad.z); { const { ox, oz } = pad; d.object.rotation.y = Math.atan2(0.62 * ox + 0.78 * oz, 0.62 * oz - 0.78 * ox); } /* the head to the right: the page covers the left */ g.add(d.object); root.add(g); const shown = root.visible; await warm(g); root.visible = shown;
+      d.object.position.set(pad.x, pad.y + (pad.kind === 'sea' ? afloat(id, d) : 0), pad.z); { const { ox, oz } = pad; d.object.rotation.y = Math.atan2(0.62 * ox + 0.78 * oz, 0.62 * oz - 0.78 * ox); } /* the head to the right: the page covers the left */ g.add(d.object); root.add(g); await warm(g);
       for (const c of corners) c.applyAxisAngle(d.object.up, d.object.rotation.y).add(d.object.position); homes.set(id, { d, pad, g, up: afloat(id, d), corners, h: box.max.y - box.min.y, len: box.max.z - box.min.z }); dress(id); sort();
     })().catch((e) => { loading.delete(id); throw e; }));
     return loading.get(id);
@@ -45,10 +45,9 @@ export function createGarden({ mods, renderer, scene, camera, world, save, warm,
 
   return {
     root, get leg() { return leg; }, get focus() { return focus; },
-    async load(seed, ids, onP) {
-      leg = await world.loadLeg('garden', seed, (v) => onP('leg', v)); mid = leg.overview.z; let n = 0;
-      await Promise.all(ids.map((id) => bring(id).then(() => onP('dinos', ++n / ids.length))));
-    },
+    async load(seed, onP) { leg = await world.loadLeg('garden', seed, onP); mid = leg.overview.z; },
+    // The other animals of the player come one by one while the garden is on the screen.
+    async fill() { for (const id in MOUNTS) if (owned(save, id)) { if (!root.visible) return; await bring(id).catch((e) => console.warn(e)); } },
     enter() { world.activate(leg); root.visible = true; here = null; travel(); },
     leave() { root.visible = false; },
     // mount: whom to look at. skin: a coat to try on; without it the one it wears. where: 'menu' | 'garden' | 'all' (the whole valley).

@@ -20,9 +20,10 @@ const WARM = 7; // layer used to upload a leg's buffers off screen
 export async function createWorld({ renderer, scene, camera, quality = 'high', flora = null, onProgress }) {
   renderer.toneMapping = THREE.NoToneMapping; renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
   makeNoise(renderer);
+  const sky = createSky(renderer); sky.load(LOOKS.garden.sky.hdr).catch(() => {}); // the first one needed
   const layers = await loadLayers(renderer, onProgress);
-  const sky = createSky(renderer); sky.dome.layers.enable(WARM); scene.add(sky.dome);
-  await Promise.all(Object.keys(LOOKS).map((id) => sky.load(LOOKS[id].sky.hdr ?? BIOMES[id].sky))); // decoding one takes about 0.1 s: never during a ride
+  sky.dome.layers.enable(WARM); scene.add(sky.dome);
+  flora = await flora; // it loads at the same time as the ground
   const sun = new SunLight(0xffffff, 1); sun.castShadow = true; sun.layers.enableAll();
   { const n = quality === 'low' ? 1024 : quality === 'medium' ? 1536 : 2048; sun.shadow.mapSize.set(n, n); sun.shadow.camera.far = quality === 'low' ? 120 : 210; sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.05; sun.shadow.radius = 1.6; }
   scene.add(sun);
@@ -122,6 +123,8 @@ export async function createWorld({ renderer, scene, camera, quality = 'high', f
     flora?.update(dt, cam, breeze);
   }
 
-  const api = { eager: false, loadLeg, activate, disposeLeg, update, render: post.render, setFx: post.setFx, resize: post.resize, sun, water, post, get active() { return active; } }; // eager: set it behind a loading screen, legs then load at full speed although one is active
+  // The skies of the other regions, one after the other while the menu is open: decoding one takes about 0.1 s, never during a ride.
+  let skies = null; const loadSkies = () => (skies ??= (async () => { for (const id in LOOKS) { await sky.load(LOOKS[id].sky.hdr ?? BIOMES[id].sky); await new Promise((k) => setTimeout(k, 50)); } })().catch((e) => { skies = null; throw e; }));
+  const api = { eager: false, loadSkies, loadLeg, activate, disposeLeg, update, render: post.render, setFx: post.setFx, resize: post.resize, sun, water, post, get active() { return active; } }; // eager: set it behind a loading screen, legs then load at full speed although one is active
   return api;
 }

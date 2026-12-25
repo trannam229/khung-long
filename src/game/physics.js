@@ -4,9 +4,10 @@ export const RUN_SPEED = 14.5, RUN_SPEED_END = 18, FLY_SPEED = 22, FLY_MIN = 16.
 export const SWIM = 0.74; // under water, as a share of the speed in the air
 export const SLIDE_SPEED = 31; // down an ice slide
 // Speed at a gallop, s metres into a leg. env.quick: some animals are faster.
-export const pace = (env, s) => lerp(RUN_SPEED, RUN_SPEED_END, clamp(s / 700, 0, 1)) + (env.quick ?? 0);
+export const pace = (env, s) => lerp(RUN_SPEED, RUN_SPEED_END, clamp(s / 700, 0, 1)) + 1.6 * clamp((s - 700) / 1100, 0, 1) + (env.quick ?? 0);
 export const JUMP_V = 10.4, GRAVITY = 21.5;
 export const JUMP_BUFFER = 0.28, COYOTE = 0.14, GRACE = 0.17, MERCY = 1.5, DUCK_HOLD = 0.35;
+const STAND = 12;   // metres between a wall that holds and the rider it has thrown back
 export const FLOAT = 2;     // a jump up to this many seconds early is still carried over the obstacle
 const REST = 2;     // resting height above the lowest flight level
 const EDGE = 0.9;   // keep the body this far inside the corridor
@@ -26,7 +27,7 @@ export function createPlayer() {
     s: 0, u: 0, y: 0, vu: 0, vy: 0, speed: 12, mode: 'fly', grounded: false, ground: 0,
     bank: 0, pitch: 0, steer: 0, duck: 0, ducking: false, duckHold: 0,
     jumpBuf: 0, coyote: 0, air: 0, floatTo: -1, boost: 0, flapV: 0, flapAge: 9, launch: 0,
-    mercy: 0, stagger: 0, rush: 0, pull: 0, pending: 0, pendingBox: null, squash: 0, slide: 0, slope: 0, inUpdraft: 0, phase: 0,
+    mercy: 0, stagger: 0, rush: 0, pull: 0, pending: 0, pendingBox: null, squash: 0, slide: 0, slope: 0, inUpdraft: 0, phase: 0, wall: null, go: 1,
   };
 }
 
@@ -129,10 +130,14 @@ export function step(p, inp, env, dt, aim, assist, ev) {
     if (p.stagger > 0) p.speed += (15 - p.speed) * damp(4, dt);
     p.speed = clamp(p.speed, p.stagger > 0 ? 12 : FLY_MIN * (env.swim ? SWIM : 1), FLY_MAX + p.rush);
   }
-  p.s += p.speed * dt;
+  // A wall that nobody has rammed holds: the mount is thrown back and stands in front of it. Told to ram, it takes a run-up.
+  if (p.wall && (p.wall.ready || p.wall.done)) p.wall = null;
+  p.go += ((p.wall ? 0 : 1) - p.go) * damp(p.wall ? 9 : 2, dt); if (!p.wall && p.go > 0.98) p.go = 1;
+  if (p.go < 1) p.speed = Math.min(p.speed, Math.max(1, p.go * (fly ? FLY_SPEED * (env.swim ? SWIM : 1) : pace(env, p.s))));
+  p.s += p.wall ? (p.wall.s0 - STAND - p.s) * damp(4.5, dt) : p.speed * dt;
   // Attitude for camera and mount.
   p.bank += (clamp(-p.vu / side, -1, 1) * (fly ? 0.75 : 0.26) - p.bank) * damp(fly ? 4 : 6, dt);
-  p.pitch += ((fly ? Math.atan2(p.vy, p.speed) : p.grounded ? 0 : p.vy * 0.018) - p.pitch) * damp(4.5, dt);
+  p.pitch += ((fly ? Math.atan2(p.vy, Math.max(p.speed, 12)) : p.grounded ? 0 : p.vy * 0.018) - p.pitch) * damp(4.5, dt);
 }
 
 // Player volume: smaller than the visible body (generous). p.tall: the rider sits this much higher, see mounts.js.
@@ -142,7 +147,7 @@ export function overlaps(p, b, m = 0) {
   return p.s + v.l + m > b.s0 && p.s - v.l - m < b.s1 && p.u + v.w + m > b.u0 && p.u - v.w - m < b.u1 && p.y + hi + m > b.y0 && p.y + v.lo - m < b.y1;
 }
 
-// Test the player against the obstacles around s. Returns 'hit' | 'near' | 'ram' (a wall that gave way) | null and sets p.hitKind, and p.hitBy (the obstacle) when it is touched. rows are sorted by s.
+// Test the player against the obstacles around s. Returns 'hit' | 'near' | 'ram' (a wall that gave way) | 'block' (one that holds, while nothing can hurt the rider) | null and sets p.hitKind, and p.hitBy (the obstacle) when it is touched. rows are sorted by s.
 export function collide(p, obstacles, dt, from = 0) {
   let res = null;
   for (let i = from; i < obstacles.length; i++) {
@@ -157,6 +162,7 @@ export function collide(p, obstacles, dt, from = 0) {
       else if (!o.near && overlaps(p, b, 1.3)) o.near = true;
     }
     if (o.step) { if (p.s > o.s1 + 1.5) o.done = true; continue; } // a giant walks over it
+    if (o.kind === 'barrier') { if (touching && p.wall !== o) { p.wall = p.hitBy = o; p.hitKind = o.kind; p.hitU = p.u; return p.mercy > 0 ? 'block' : 'hit'; } continue; }
     if (touching && p.mercy <= 0) {
       // Late jump / duck still counts for a moment: pose input is ~100 ms behind the body.
       o.touch = (o.touch || 0) + dt;

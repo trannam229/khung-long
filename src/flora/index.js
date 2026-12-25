@@ -28,21 +28,21 @@ const LOD = {
 };
 
 async function pixels(url) {
-  const bmp = await createImageBitmap(await (await fetch(url)).blob(), { colorSpaceConversion: 'none' });
+  const bmp = await createImageBitmap(await (await fetch(url, { priority: 'low' })).blob(), { colorSpaceConversion: 'none' });
   const g = new OffscreenCanvas(bmp.width, bmp.height).getContext('2d', { willReadFrequently: true });
   g.drawImage(bmp, 0, 0); bmp.close();
   return g.getImageData(0, 0, g.canvas.width, g.canvas.height).data;
 }
 
 export async function loadFlora(renderer, onProgress = () => {}) {
-  const [meta, bin] = await Promise.all([fetch(DIR + 'flora.json').then((r) => r.json()), fetch(DIR + 'flora.bin').then((r) => r.arrayBuffer())]);
+  const shapes = fetch(DIR + 'flora.bin', { priority: 'low' }).then((r) => r.arrayBuffer()), meta = await fetch(DIR + 'flora.json').then((r) => r.json()); shapes.catch(() => {}); // awaited below
   const n = meta.layers.length, size = 1024, px = size * size;
   const A = new Uint8Array(px * 4 * n), B = new Uint8Array(px * 2 * n); // rgb + alpha|roughness, normal.xy
-  for (let i = 0; i < n; i++) {
-    const [c, m] = await Promise.all([pixels(`${DIR}c_${i}.webp`), pixels(`${DIR}n_${i}.webp`)]);
+  let done = 0; await Promise.all(meta.layers.map(async (_, i) => {
+    const [c, m] = await Promise.all([pixels(`${DIR}c_${i}.webp`), pixels(`${DIR}n_${i}.avif`)]);
     for (let k = 0, a = i * px * 4, b = i * px * 2; k < px * 4; k += 4, a += 4, b += 2) { A[a] = c[k]; A[a + 1] = c[k + 1]; A[a + 2] = c[k + 2]; A[a + 3] = m[k + 2]; B[b] = m[k]; B[b + 1] = m[k + 1]; }
-    onProgress((i + 1) / (n + 2));
-  }
+    onProgress(++done / (n + 2));
+  }));
   const array = (data, format, colorSpace) => {
     const t = new THREE.DataArrayTexture(data, size, size, n);
     Object.assign(t, { format, colorSpace, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, magFilter: THREE.LinearFilter, minFilter: THREE.LinearMipmapLinearFilter, generateMipmaps: true, anisotropy: 4, needsUpdate: true });
@@ -52,7 +52,7 @@ export async function loadFlora(renderer, onProgress = () => {}) {
   shared.uTexA.value = array(A, THREE.RGBAFormat, THREE.SRGBColorSpace);
   shared.uTexB.value = array(B, THREE.RGFormat, THREE.NoColorSpace);
 
-  const kinds = {}, ids = Object.keys(meta.kinds);
+  const bin = await shapes, kinds = {}, ids = Object.keys(meta.kinds);
   for (const id of ids) {
     const k = meta.kinds[id], cfg = LOD[id];
     kinds[id] = { id, class: k.class, radius: k.radius, trunk: k.trunk, height: k.height, min: k.min, max: k.max, cfg, row: -1 };
@@ -60,7 +60,7 @@ export async function loadFlora(renderer, onProgress = () => {}) {
   }
   const material = floraMaterial(meta.leaf0), single = floraMaterial(meta.leaf0), impMaterial = impostorMaterial();
   const impKinds = ids.filter((id) => LOD[id].imp).map((id) => kinds[id]);
-  bakeImpostors(renderer, impKinds, meta.leaf0);
+  await bakeImpostors(renderer, impKinds, meta.leaf0);
   onProgress(1);
   const quad = new THREE.PlaneGeometry(2, 2);
 

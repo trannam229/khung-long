@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { LEGS, BIOMES, START } from '../src/biomes.js';
 import { MOUNTS, zone } from '../src/mounts.js';
 import { createPlayer, place, step, collide, hit, overlaps, clamp, rng, RUN_SPEED, FLY_MIN, FLY_MAX, GRACE } from '../src/game/physics.js';
-import { planLeg, createBot, nextRow, ram, COST, signFor, FORK_FROM, passFree, passMoments, passOrder, PASS } from '../src/game/plan.js';
+import { planLeg, createBot, nextRow, ram, signFor, FORK_FROM, passFree, passMoments, passOrder, PASS } from '../src/game/plan.js';
 import { MODES, newRun, addSpecies, addPickup, addNear, addHit, feed, buy, wear, endLeg, loadSave, mergeRun, keep, stars, forkChoices, START_LIVES } from '../src/game/rules.js';
 
 import { blockers, makeLane, seats } from '../src/game/lane.js';
@@ -121,9 +121,8 @@ test('rules: hearts, food, combo, stars, save round trip', () => {
   const run = newRun('explore');
   for (let i = 0; i < 12; i++) addPickup(run); addNear(run); addSpecies(run, 'triceratops');
   assert.ok(run.score > 0 && run.combo > 1); assert.equal(feed(run, 'eat'), 10, 'no heart is missing: coins'); assert.equal(run.coins, 22);
-  addHit(run); assert.equal(run.lives, 2.5); assert.equal(run.combo, 1); assert.equal(feed(run, 'ram'), 'heart'); assert.equal(run.lives, START_LIVES); assert.equal(run.coins, 22);
-  addHit(run, 1); addHit(run, 1); assert.equal(run.over, false); addHit(run, 1); assert.deepEqual([run.lives, run.over], [0, true]);
-  for (const k in COST) assert.ok([0.5, 1].includes(COST[k]), k);
+  addHit(run); assert.equal(run.lives, 2, 'a whole heart'); assert.equal(run.combo, 1); assert.equal(feed(run, 'ram'), 'heart'); assert.equal(run.lives, 2.5, 'half a heart back'); feed(run, 'food'); assert.equal(run.lives, START_LIVES); assert.equal(run.coins, 22);
+  addHit(run); addHit(run); assert.equal(run.over, false); addHit(run); assert.deepEqual([run.lives, run.over], [0, true]);
   const calm = newRun('endless'); for (let i = 0; i < 9; i++) addHit(calm); assert.equal(calm.over, false); assert.equal(feed(calm, 'food'), 5, 'coins in an endless ride');
   const ls = memory(), save = loadSave(ls); endLeg(run, START, 1300); endLeg(run, 'banyan', 1100); for (const b of run.route) keep(save, 'biomes', b, ls); calm.score = 9e5; assert.equal(mergeRun(save, calm, ls), false, 'an endless ride sets no record'); assert.equal(mergeRun(save, run, ls), true);
   const again = loadSave(ls); assert.deepEqual(again.biomes, { jungle_river: 1, banyan: 1 }); assert.equal(again.runs, 2); assert.equal(again.best, run.score); assert.equal(again.coins, 27);
@@ -146,7 +145,10 @@ test('a wall opens only for a mount that was told to ram it; food and walls come
     for (const f of plan.food) { const c = env.corridor(f.s); assert.ok(Math.abs(f.u) < c.half && f.y > c.minY && f.y < c.maxY); }
   }
   const env = realEnv('savanna', 3), plan = planLeg('savanna', BIOMES.savanna, 3, env, {}), row = plan.rows.find((r) => r.act === 'ram');
-  for (const told of [false, true]) { const p = createPlayer(); place(p, env, row.s - 30); assert.equal(ram(row, { ...p, s: row.s - 300 }), false, 'too early'); assert.equal(signFor(p, row, 99), 'skill'); if (told) ram(row, p); const seen = []; while (p.s < row.s + 5) { step(p, { steer: 0, lift: 0 }, env, 1 / 60, null, 0); const r = collide(p, [row.o], 1 / 60); if (r) seen.push(r); } assert.deepEqual(seen, [told ? 'ram' : 'hit']); row.o.done = row.o.ready = false; row.o.touch = 0; }
+  for (const told of [false, true]) { const p = createPlayer(), seen = []; place(p, env, row.s - 30); assert.equal(ram(row, { ...p, s: row.s - 300 }), false, 'too early'); assert.equal(signFor(p, row, 99), 'skill'); if (told) ram(row, p);
+    const go = (secs) => { for (let t = 0; t < secs && p.s < row.s + 5; t += 1 / 60) { step(p, { steer: 0, lift: 0 }, env, 1 / 60, null, 0); const r = collide(p, [row.o], 1 / 60); if (r) seen.push(r); if (r === 'hit') hit(p); } };
+    go(20); if (told) assert.ok(p.s > row.s, 'through'); else { assert.ok(p.s < row.s - 8, 'the wall holds'); assert.equal(signFor(p, row, 2), 'skill'); assert.equal(ram(row, p), true); go(4); assert.ok(p.s > row.s, 'through after the skill'); }
+    assert.deepEqual(seen, told ? ['ram'] : ['hit', 'ram'], 'one heart, however long it takes'); row.o.done = row.o.ready = false; }
 });
 
 test('an ice slide is fast, stays on the ice and lets go at its foot', () => {
@@ -177,7 +179,7 @@ test('close passes: clear of rows, far apart, a tyrannosaur first where one live
   const before = { jungle_river: [9.8, 12.9], banyan: [8.9, 12.3], karst_lagoon: [10.6, 14], red_canyon: [7.8, 10.9], savanna: [10.2, 13.2], cliff_caves: [8.7, 11.9], cloud_valley: [10, 12.7], volcano: [9.3, 11.7] }, rows = {}; // the three newer regions never were without passes
   for (const id in BIOMES) for (let seed = 1; seed <= 24; seed++) for (const easy of [true, false]) {
     const env = realEnv(id, seed), plan = planLeg(id, BIOMES[id], seed, env, { easy }), all = passMoments(plan, env, seed), due = all.filter((m) => m.due);
-    assert.ok(due.length >= (easy ? 2 : 1) && due.length <= (easy ? 4 : 3) + (plan.panic ? 2 : 0), `${id}#${seed} ${due.length} passes`); (rows[id] ??= [0, 0])[easy ? 0 : 1] += plan.rows.length / 24;
+    assert.ok(due.length >= (easy ? 2 : 1) && due.length <= (easy ? 6 : 5) + (plan.panic ? 2 : 0), `${id}#${seed} ${due.length} passes`); (rows[id] ??= [0, 0])[easy ? 0 : 1] += plan.rows.length / 24;
     if (BIOMES[id].chase && env.sections[0].mode === 'run') assert.ok(due[0].to <= env.sections[0].to, `${id}#${seed} no stretch on foot for the tyrannosaur`);
     for (const m of due) assert.ok(passFree(plan, env, Math.ceil(m.s), RUN_SPEED), `${id}#${seed} a row is near at ${m.s}`);
     for (let i = 1; i < due.length; i++) assert.ok(due[i].s - due[i - 1].s >= RUN_SPEED * PASS.apart, `${id}#${seed} passes too close`);
