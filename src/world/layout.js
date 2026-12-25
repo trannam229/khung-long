@@ -156,7 +156,7 @@ const RADIUS = { S: 5, M: 8, L: 14 }, SIGHT = 110;
 // Flat-topped buttes behind the canyon rim.
 const mesa = (x, z, k) => { const m = n2(x / 170 + k, z / 170); return 34 * sm(0.12, 0.2, m) + 26 * sm(0.34, 0.4, m); };
 
-export function makeLayout(id, seed = 1) {
+export function makeLayout(id, seed = 1, last = false) {
   const D = DEF[id], B = BIOMES[id], length = B.length, R = rng(seed * 7919 + id.length * 104729), k = R() * 90 + 5;
   // Centre line: two sines, eased in at the start, scaled so the slope never exceeds 0.4.
   const p1 = R() * 6.28, p2 = R() * 6.28, raw = (s) => sm(0, 260, s) * (24 * Math.sin(s / 150 + p1) + 8 * Math.sin(s / 58 + p2));
@@ -224,7 +224,7 @@ export function makeLayout(id, seed = 1) {
   const search = (s, side, f) => { for (let i = 0; i < 24; i++) if (f(s + (i >> 1) * 7 * (i & 2 ? 1 : -1), i & 1 ? -side : side)) return; };
   const sgn = () => (R() < 0.5 ? -1 : 1);
   // A rock prow past the end splits the way in two, visible while the corridor widens.
-  if (B.next.length) L.towers.push({ x: cx(length + 62), s: length + 62, z: -(length + 62), r: 13, h: L.corridor(length).maxY + 34, seed: R() * 100, beach: -4, green: 0, kind: id === 'red_canyon' ? 'mesa' : 'karst' });
+  if (!last) L.towers.push({ x: cx(length + 62), s: length + 62, z: -(length + 62), r: 13, h: L.corridor(length).maxY + 34, seed: R() * 100, beach: -4, green: 0, kind: { red_canyon: 'mesa', volcano: 'basalt', cloud_valley: 'pillar' }[id] ?? 'karst' });
 
   if (id === 'karst_lagoon') {
     put(24, (R, i) => { const s = 60 + i * (length + 60) / 24 + R() * 30, r = 15 + R() * 17; return { s, r, x: at(s, i & 1 ? 1 : -1, 3 + R() * R() * 34, r), h: r * (1.9 + R() * 1.6), kind: 'karst', beach: R() < 0.6 ? 1.6 + R() : -1.5 }; });

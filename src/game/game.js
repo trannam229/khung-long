@@ -1,6 +1,6 @@
 // State machine and frame loop: boot -> menu -> calibrate -> ride -> fork -> transition -> ... -> results.
 import * as THREE from 'three';
-import { BIOMES, START } from '../biomes.js';
+import { BIOMES, LEGS, START } from '../biomes.js';
 import { emit, on } from '../bus.js';
 import { createPlayer, place, step, collide, hit, clamp, damp, lerp, smooth } from './physics.js';
 import { planLeg, createBot, nextRow, signFor, FORK_FROM, FORK_LOCK } from './plan.js';
@@ -113,8 +113,8 @@ export async function startGame(mods, { canvas, uiRoot, video, fatal }) {
   }
   function clear(st) { if (!st?.root) return; st.herd.dispose(); disposeObstacles(st.obstacles); st.pickups.dispose(); flora.disposeGroup?.(st.root); st.root.removeFromParent(); st.root = null; }
   let loading = null;
-  async function loadStage(id, seed, onProgress) {
-    const skins = needSpecies(legSpecies(BIOMES[id])), leg = await world.loadLeg(id, seed, (v) => onProgress?.(v * 0.8)); await skins; onProgress?.(0.88);
+  async function loadStage(id, seed, onProgress, last) { // last: no fork at its end
+    const skins = needSpecies(legSpecies(BIOMES[id])), leg = await world.loadLeg(id, seed, (v) => onProgress?.(v * 0.8), last); await skins; onProgress?.(0.88);
     const st = { id, leg, env: makeEnv(leg, BIOMES[id]) }; if (!stage) world.activate(leg); await populate(st, seed); onProgress?.(1); return st;
   }
   function activate(st, s = 0) {
@@ -223,20 +223,21 @@ export async function startGame(mods, { canvas, uiRoot, video, fatal }) {
     if (p.mode === 'run' && p.grounded) { const st = Math.floor(p.phase * 2); if (st !== lastStep) { lastStep = st; fx.dustAt(wx() + (st % 2 ? 0.7 : -0.7), p.y, -p.s - 0.6, 3, 0.55, 1.2); if (play) sound('footstep', null, 0.5); } }
     else if (p.mode === 'fly' && env.waterY != null && p.y - env.waterY < 4.2 && env.groundY(wx(), -p.s) < env.waterY && (dustT -= dt) < 0) { dustT = 0.03; const side = Math.random() < 0.5 ? -1 : 1; fx.drop(wx() + side * (2.4 + Math.random()), env.waterY + 0.1, -p.s - 4 - Math.random() * 3, side * 1.5, 1.5 + Math.random() * 2.5, -p.speed * 0.5, 0.06); }
   }
+  let next = []; // the two regions behind the fork ahead; empty on the last leg
   function forkAndEnd(dt) {
-    const { env, id } = stage, next = BIOMES[id].next, left = env.length - player.s;
-    if (state === 'ride' && left < FORK_FROM) { state = 'fork'; if (next.length) { emit('game:fork', { left: next[0], right: next[1] ?? next[0] }); sound('fork', null, 0.7); } }
+    const { env, id } = stage, left = env.length - player.s;
+    if (state === 'ride' && left < FORK_FROM) { state = 'fork'; next = run.route.length < LEGS - 1 ? rules.forkChoices([...run.route, id]) : []; if (next.length) { emit('game:fork', { left: next[0], right: next[1] }); sound('fork', null, 0.7); } }
     if (state !== 'fork') return;
-    if (next.length > 1) {
+    if (next.length) {
       const point = control === 'camera' && pose ? pose.input.point : 0;
       forkLean += (clamp(player.u / (env.corridor(player.s).half * 0.55) + inp.steer * 0.45 + point * 0.6, -1, 1) - forkLean) * damp(3, dt); ui.fork(next[0], next[1], forkLean);
     }
     if (left > FORK_LOCK) return;
     rules.endLeg(run, id, env.length); rules.keep(save, 'biomes', id, storage); state = 'transition'; setPrompt(null); endHold = 0;
     if (!next.length) { run.finished = true; chosen = { dir: 0, id: null }; return; }
-    const i = next.length > 1 && forkLean > 0 ? 1 : 0; chosen = { dir: next.length > 1 ? i * 2 - 1 : 0, id: next[i] };
+    const i = forkLean > 0 ? 1 : 0; chosen = { dir: i * 2 - 1, id: next[i] };
     ui.fork(null); sound('ui_ok'); ui.toast('Tiến vào ' + BIOMES[chosen.id].name);
-    share.leg[1] = 0; loading = null; loadStage(chosen.id, (Math.random() * 1e6) | 0, (v) => { share.leg[1] = v; }).then((st) => { loading = st; }, failed);
+    share.leg[1] = 0; loading = null; loadStage(chosen.id, (Math.random() * 1e6) | 0, (v) => { share.leg[1] = v; }, run.route.length === LEGS - 1).then((st) => { loading = st; }, failed);
   }
   const failed = (e) => { console.error(e); fatal('Không tải được chặng đường tiếp theo. Hãy kiểm tra mạng rồi tải lại trang.'); };
   function transition(dt) {
@@ -344,7 +345,7 @@ export async function startGame(mods, { canvas, uiRoot, video, fatal }) {
   }
 
   window.__game = {
-    get state() { return state; }, player, get leg() { return stage?.leg; }, get stage() { return stage; }, get run() { return run; }, save, scene, camera, renderer, rig, world, fx, THREE,
+    get state() { return state; }, player, get leg() { return stage?.leg; }, get stage() { return stage; }, get run() { return run; }, get fork() { return state === 'fork' ? next : []; }, save, scene, camera, renderer, rig, world, fx, THREE,
     stats: () => ({ fps: Math.round(fps), jsMs: +js.toFixed(2), calls: info.calls, triangles: info.triangles, textures: renderer.info.memory.textures, geometries: renderer.info.memory.geometries, programs: renderer.info.programs?.length, dpr: +res.dpr.toFixed(2), state, biome: stage?.id, s: Math.round(player.s), u: +player.u.toFixed(1), y: +player.y.toFixed(1), speed: +player.speed.toFixed(1), hits: run?.hits, score: run?.score }),
     // Jump to `back` metres before the nth obstacle of a kind (screenshots).
     near(kind, back = 20, n = 0) { const o = stage.plan.obstacles.filter((x) => x.kind === kind)[n]; if (o) { this.warp(o.s - back); reveal = 0; } return o ? [o.kind, Math.round(o.s)] : 'none'; },

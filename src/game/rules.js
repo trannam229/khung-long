@@ -1,5 +1,5 @@
 // Score, lives, stars, save file. Pure: storage is passed in.
-import { BIOMES, START } from '../biomes.js';
+import { BIOMES } from '../biomes.js';
 export const START_LIVES = 3;
 const KEY = 'cuoi-khung-long';
 
@@ -14,7 +14,8 @@ export const endLeg = (r, id, length) => { r.route.push(id); r.distance += lengt
 // Three goals, one star each: [text, reached]. Exploring rewards looking around; bumps cost nothing there.
 export const goals = (r) => [['Về tới tổ', r.finished], r.mode === 'challenge' ? ['Va chạm nhiều nhất một lần', r.finished && r.hits <= 1] : ['Gặp từ 4 loài', r.species.length >= 4], ['Nhặt từ 90 hổ phách', r.amber >= 90]];
 export const stars = (r) => goals(r).filter((g) => g[1]).length;
-export function routesFrom(id) { const n = BIOMES[id].next; return n.length ? n.flatMap((x) => routesFrom(x).map((t) => [id, ...t])) : [[id]]; }
+// The two regions a fork offers, left and right: any two the ride has not been to.
+export function forkChoices(been, r = Math.random) { const ids = Object.keys(BIOMES).filter((id) => !been.includes(id)), take = () => ids.splice((r() * ids.length) | 0, 1)[0]; return [take(), take()]; }
 
 const blank = () => ({ v: 1, best: 0, runs: 0, amber: 0, biomes: {}, species: {}, routes: {} });
 export function loadSave(ls) {
@@ -28,9 +29,8 @@ export function writeSave(save, ls) { try { ls.setItem(KEY, JSON.stringify(save)
 // A land or species counts from the moment it is reached, also when the ride is never finished. book: 'biomes' | 'species'.
 export function keep(save, book, id, ls) { save[book][id] = (save[book][id] || 0) + 1; writeSave(save, ls); }
 export function mergeRun(save, r, ls) {
-  // Only a ride from the first region is one of the whole routes on the map.
   save.runs++; save.amber += r.amber; const record = r.mode === 'challenge' && r.score > save.best; if (record) save.best = r.score;
-  if (r.finished && r.route[0] === START) { const k = r.route.join('>'); save.routes[k] = Math.max(save.routes[k] || 0, r.score); }
+  if (r.finished) { const k = r.route.join('>'); save.routes[k] = Math.max(save.routes[k] || 0, r.score); }
   writeSave(save, ls);
   return record;
 }

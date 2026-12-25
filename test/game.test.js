@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { BIOMES, START } from '../src/biomes.js';
+import { LEGS, BIOMES, START } from '../src/biomes.js';
 import { createPlayer, place, step, collide, hit, overlaps, clamp, rng, RUN_SPEED, FLY_MIN, FLY_MAX, GRACE } from '../src/game/physics.js';
 import { planLeg, createBot, nextRow, signFor, FORK_FROM, passFree, passMoments, passOrder, PASS } from '../src/game/plan.js';
-import { newRun, addSpecies, addPickup, addNear, addHit, endLeg, loadSave, mergeRun, keep, stars, routesFrom, START_LIVES } from '../src/game/rules.js';
+import { newRun, addSpecies, addPickup, addNear, addHit, endLeg, loadSave, mergeRun, keep, stars, forkChoices, START_LIVES } from '../src/game/rules.js';
 
 import { blockers, makeLane, seats } from '../src/game/lane.js';
 import { makeLayout } from '../src/world/layout.js';
@@ -119,7 +119,6 @@ test('rules: lives, combo, stars, save round trip', () => {
   const again = loadSave(ls); assert.deepEqual(again.biomes, { jungle_river: 1, banyan: 1 }); assert.equal(again.runs, 1); assert.equal(again.best, 0);
   for (const bad of ['{broken', '{"v":1,"biomes":null,"runs":"x","species":{"a":"b"}}']) { ls.setItem('cuoi-khung-long', bad); const s = loadSave(ls); assert.equal(s.runs, 0); assert.deepEqual([s.biomes, s.species], [{}, {}]); }
   assert.equal(stars(calm), 0); calm.finished = true; assert.equal(stars(calm), 1, 'bumps cost no star when exploring'); assert.equal(stars({ ...newRun('challenge'), finished: true, hits: 1, amber: 90 }), 3);
-  assert.equal(routesFrom(START).length, 8);
 });
 
 test('set pieces stand on stages and leave room to look', () => {
@@ -151,8 +150,9 @@ test('close passes: clear of rows, far apart, a tyrannosaur first where one live
   assert.ok(herds > 10); assert.equal(new Set(past.map((o) => o.id)).size, 3);
 });
 
-test('a ride from one region at the end counts for the album, not as a whole route', () => {
-  const ls = { d: {}, getItem(k) { return this.d[k] ?? null; }, setItem(k, v) { this.d[k] = v; } }, save = loadSave(ls);
-  for (const route of [['volcano'], routesFrom(START)[0]]) { const r = newRun('explore'); for (const id of route) endLeg(r, id, 1000); r.finished = true; mergeRun(save, r, ls); }
-  assert.deepEqual(Object.keys(save.routes), [routesFrom(START)[0].join('>')]); assert.equal(save.runs, 2);
+test('every fork offers two different regions the ride has not been to, and any can come up', () => {
+  const seen = new Set();
+  for (const start in BIOMES) for (let n = 0; n < 60; n++) { const been = [start]; while (been.length < LEGS) { const two = forkChoices(been); assert.equal(new Set([...two, ...been]).size, been.length + 2); for (const id of two) assert.ok(BIOMES[id]), seen.add(start + id); been.push(two[n & 1]); } }
+  assert.equal(seen.size, 56);
+  assert.deepEqual(forkChoices([START], () => 0.999), Object.keys(BIOMES).slice(-2).reverse());
 });

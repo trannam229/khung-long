@@ -9,8 +9,7 @@ import { contours } from './contours.js';
 const NEST = 'Tổ Dực Long';
 const num = new Intl.NumberFormat('vi-VN');
 const km = new Intl.NumberFormat('vi-VN', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
-const routesFrom = (id) => (BIOMES[id].next.length ? BIOMES[id].next.flatMap((n) => routesFrom(n).map((r) => [id, ...r])) : [[id]]);
-const ROUTES = routesFrom(START).length, LANDS = Object.keys(BIOMES), KINDS = Object.keys(SPECIES);
+const LANDS = Object.keys(BIOMES), KINDS = Object.keys(SPECIES);
 
 const KEY = { jump: 'Space', duck: 'Shift', flap: 'Space', glide: 'G', left: '←', right: '→' };
 const PROMPT = { jump: 'Nhảy', duck: 'Cúi', flap: 'Đập cánh', glide: 'Lượn', left: 'Nghiêng trái', right: 'Nghiêng phải' };
@@ -335,11 +334,11 @@ export function createUI(root) {
   const POS_TALL = { jungle_river: [50, 9], banyan: [27, 27], karst_lagoon: [73, 27], red_canyon: [18, 48], savanna: [50, 48], cliff_caves: [82, 48], cloud_valley: [29, 70], volcano: [71, 70], nest: [50, 90] };
   function fillMap() {
     const done = Object.keys(save.routes ?? {}), flown = new Set(done.flatMap((r) => { const p = [...r.split('>'), 'nest']; return p.slice(1).map((b, i) => p[i] + '>' + b); }));
-    const tall = innerHeight > innerWidth, P = tall ? POS_TALL : POS, edges = LANDS.flatMap((a) => (BIOMES[a].next.length ? BIOMES[a].next : ['nest']).map((b) => [a, b]));
+    const tall = innerHeight > innerWidth, P = tall ? POS_TALL : POS;
     const path = ([a, b]) => { const [x, y] = P[a], [u, v] = P[b]; return tall ? `M${x} ${y}C${x} ${(y + v) / 2} ${u} ${(y + v) / 2} ${u} ${v}` : `M${x} ${y}C${(x + u) / 2} ${y} ${(x + u) / 2} ${v} ${u} ${v}`; };
     const node = (id) => { const seen = id === 'nest' ? done.length : save.biomes[id], name = id === 'nest' ? NEST : BIOMES[id].name; return `<li class="${seen ? 'seen' : ''}" style="left:${P[id][0]}%;top:${P[id][1]}%"><div class="pic">${seen ? biomePic(id) : '<span aria-hidden="true">?</span>'}</div><b>${name}</b><span>${seen ? seen + ' lần ghé' : 'Chưa khám phá'}</span></li>`; };
-    screens.map.innerHTML = `<div class="page-in"><header><div><h2>Bản đồ hành trình</h2><p>Đã bay trọn ${done.length} trong ${ROUTES} lộ trình.</p></div><button type="button" class="txt" data-back data-first>Quay lại</button></header>
-      <div class="chart"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">${edges.map((e) => `<path class="${flown.has(e.join('>')) ? 'on' : ''}" d="${path(e)}"/>`).join('')}</svg><ul role="list">${[...LANDS, 'nest'].map(node).join('')}</ul></div></div>`;
+    screens.map.innerHTML = `<div class="page-in"><header><div><h2>Bản đồ hành trình</h2><p>${done.length ? `Đã về tổ theo ${done.length} lộ trình khác nhau.` : 'Chưa có lộ trình nào về tới tổ.'} Mỗi ngã rẽ mở ra hai vùng đất bất kỳ.</p></div><button type="button" class="txt" data-back data-first>Quay lại</button></header>
+      <div class="chart"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">${[...flown].map((e) => `<path d="${path(e.split('>'))}"/>`).join('')}</svg><ul role="list">${[...LANDS, 'nest'].map(node).join('')}</ul></div></div>`;
     contours(screens.map, 11);
   }
   addEventListener('resize', () => { if (screen === 'map') fillMap(); else if (screen === 'album' || screen === 'results' || screen === 'loading') contours(screens[screen], 5); });

@@ -27,7 +27,7 @@ A route is a chain of *legs*, one biome each (`src/biomes.js`). Inside a leg `s 
 ### world: `src/world/**`, `dev/world.html`
 ```js
 export async function createWorld({ renderer, scene, camera, quality })  // quality: 'low'|'medium'|'high'
-world.loadLeg(biomeId, seed, onProgress) -> Promise<Leg>  // built in time slices of <= 8 ms, not visible, shaders compiled
+world.loadLeg(biomeId, seed, onProgress, last) -> Promise<Leg>  // last: no fork at its end;  // built in time slices of <= 8 ms, not visible, shaders compiled
 world.activate(leg)             // show it, swap sky, sun, fog, IBL
 world.disposeLeg(leg)
 world.update(dt, camera)        // wind, water, clouds, sun shadow follow, chunk/LOD visibility
@@ -97,7 +97,7 @@ Made with the `earshot` skill. `createAudio() -> audio`; `audio.unlock()`, `audi
 `game:hit {kind}`, `game:amber {n}`, `game:ring`, `game:jump`, `game:land`, `game:flap`, `game:species {id, first}`, `game:leg {id}`, `game:fork {left,right}`, `game:results {...}`, `ui:*` above.
 
 ## Route graph
-`jungle_river -> (banyan | karst_lagoon) -> (red_canyon | savanna | cliff_caves) -> (cloud_valley | volcano) -> nest`. 8 distinct routes. Leaning at the fork chooses. Map and album fill in as the player explores.
+A ride has 4 legs (`LEGS`): the region picked in the menu, then three forks, then the nest. Each fork offers two random regions the ride has not been to (`rules.forkChoices`). Leaning at the fork chooses. Map and album fill in as the player explores.
 
 ## Stages (added after the first integrated run)
 Finding: in the real game dinosaurs were mostly invisible: hidden behind trees or 60+ m away, while the name card still appeared. Dinosaurs are the point of the game. Rule: at any moment of a leg outside the mist, at least one dinosaur is clearly readable on screen, and every ~8 s one fills at least a quarter of the screen height.

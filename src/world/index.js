@@ -41,8 +41,8 @@ export async function createWorld({ renderer, scene, camera, quality = 'high', f
     }
   }
 
-  async function loadLeg(biome, seed = 1, onP) {
-    const look = LOOKS[biome], hdr = await sky.load(look.sky.hdr ?? BIOMES[biome].sky), L = makeLayout(biome, seed);
+  async function loadLeg(biome, seed = 1, onP, last = false) {
+    const look = LOOKS[biome], hdr = await sky.load(look.sky.hdr ?? BIOMES[biome].sky), L = makeLayout(biome, seed, last);
     const group = new THREE.Group(); group.name = 'leg:' + biome; group.visible = false;
     const sunDir = sky.sunDir(look, hdr, new THREE.Vector3()); let p = 0; const tick = (top) => () => { p += (top - p) * 0.02; onP?.(p); };
     const ground = surfaceMaterial(look, layers, L.waterY, false), rock = surfaceMaterial(look, layers, L.waterY, true), owned = [ground, rock];
