@@ -139,12 +139,16 @@ test('seats stay on the stage; the lane beside the path avoids trees and rocks',
 });
 
 test('close passes: clear of rows, far apart, a tyrannosaur first where one lives, never the same twice in a row', () => {
+  // Rows per leg before there were passes, over the same 24 seeds: [explore, challenge]. Passes use the gaps, they do not cost obstacles.
+  const before = { jungle_river: [9.8, 12.9], banyan: [8.9, 12.3], karst_lagoon: [10.6, 14], red_canyon: [7.8, 10.9], savanna: [10.2, 13.2], cliff_caves: [8.7, 11.9], cloud_valley: [10, 12.7], volcano: [9.3, 11.7] }, rows = {};
   for (const id in BIOMES) for (let seed = 1; seed <= 24; seed++) for (const explore of [true, false]) {
     const env = realEnv(id, seed), plan = planLeg(id, BIOMES[id], seed, env, { explore }), all = passMoments(plan, env, seed), due = all.filter((m) => m.due);
-    assert.ok(all.length >= 1 && due.length >= 1 && due.length <= 4, `${id}#${seed} ${due.length} passes`);
-    for (const m of due) assert.ok(passFree(plan.rows, env, Math.ceil(m.s), RUN_SPEED), `${id}#${seed} a row is near at ${m.s}`);
+    assert.ok(due.length >= (explore ? 2 : 1) && due.length <= (explore ? 4 : 3), `${id}#${seed} ${due.length} passes`); (rows[id] ??= [0, 0])[explore ? 0 : 1] += plan.rows.length / 24;
+    if (BIOMES[id].chase && env.sections[0].mode === 'run') assert.ok(due[0].to <= env.sections[0].to, `${id}#${seed} no stretch on foot for the tyrannosaur`);
+    for (const m of due) assert.ok(passFree(plan, env, Math.ceil(m.s), RUN_SPEED), `${id}#${seed} a row is near at ${m.s}`);
     for (let i = 1; i < due.length; i++) assert.ok(due[i].s - due[i - 1].s >= RUN_SPEED * PASS.apart, `${id}#${seed} passes too close`);
   }
+  for (const id in before) { assert.ok(rows[id][0] >= before[id][0] * 0.9, `${id} explore ${rows[id][0]} rows`); assert.ok(rows[id][1] >= before[id][1] * 0.95, `${id} challenge ${rows[id][1]} rows`); }
   const options = [['tyrannosaurus', 'over', 1], ['tyrannosaurus', 'lunge', 1], ['triceratops', 'over', 1], ['triceratops', 'stream', 6], ['velociraptor', 'cross', 7]].map(([id, kind, n]) => ({ id, kind, n })), r = rng(5), past = []; let herds = 0;
   for (let i = 0; i < 60; i++) { const o = passOrder(options, past, r, i % 3 === 2)[0], last = past.at(-1); if (!i) assert.equal(o.id, 'tyrannosaurus'); assert.ok(o.id !== last?.id || o.kind !== last?.kind); if (i % 3 === 2 && i < 9) assert.ok(o.n > 1); herds += o.n > 1; past.push(o); }
   assert.ok(herds > 10); assert.equal(new Set(past.map((o) => o.id)).size, 3);

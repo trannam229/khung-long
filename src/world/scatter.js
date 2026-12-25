@@ -13,7 +13,7 @@ const T = {
     ['tree_jungle_a', 3.3, 60, 460, 1.15, 0.7, 1.15, { y: [1.2, 260], slope: 1.3 }], ['tree_jungle_b', 2.6, 50, 400, 1.15, 0.8, 1.4, { y: [1.2, 260], slope: 1.3 }], ['conifer', 0.5, 110, 460, 1, 0.7, 1.15, { y: [12, 260], slope: 1.3, clump: 70 }],
     ['tree_fern', 1.5, 12.5, 80, 1.5, 0.7, 1.5, { y: [0.7, 60] }], ['broadleaf', 8, 11.5, 60, 1.9, 0.8, 2.1, { y: [0.35, 40] }], ['fern', 13, 11, 44, 2, 0.9, 2.4, { y: [0.3, 30] }], ['shrub', 5, 12, 100, 1.5, 0.9, 2.5, { y: [0.5, 60] }], ['grass', 20, 11, 40, 1.8, 0.9, 1.9, { y: [0.2, 20], clump: 8, fill: -0.5 }],
     ['rock_a', 0.3, 8.6, 19, 1.3, 0.7, 2.6, { y: [-1.9, 3] }], ['rock_b', 0.28, 8.6, 19, 1.3, 0.7, 2.4, { y: [-1.9, 3] }], ['rock_d', 0.26, 8.6, 19, 1.3, 0.6, 2.6, { y: [-1.9, 3] }], ['boulder', 0.1, 9, 20, 1.2, 1.2, 3.2, { y: [-1.9, 3] }], ['log_a', 0.05, 10, 22, 1, 0.8, 1.4, { y: [-0.9, 3] }], ['root', 0.16, 10.5, 24, 1.2, 0.8, 1.6, { y: [-0.4, 5] }], ['stump', 0.03, 12, 26, 1.2, 0.8, 1.6, { y: [0.1, 5] }],
-    ['shrub', 22, 0, 0, 1, 1, 2.4, { on: 'tower' }], ['fern', 26, 0, 0, 1, 1.4, 2.8, { on: 'tower' }], ['tree_fern', 6, 0, 0, 1, 0.6, 1, { on: 'tower' }], ['vine', 5, 0, 0, 1, 0.9, 1.8, { on: 'tower', hang: 1 }],
+    ['shrub', 22, 0, 0, 1, 1, 2.4, { on: 'tower' }], ['fern', 26, 0, 0, 1, 1.4, 2.8, { on: 'tower' }], ['tree_fern', 6, 0, 0, 1, 0.6, 1, { on: 'tower' }], ['vine', 10, 0, 0, 1, 0.9, 1.8, { on: 'tower', hang: 1 }],
   ],
   banyan: [
     ['banyan', 0.22, 24, 80, 1.2, 0.9, 1.45, { s: [-40, 812] }], ['tree_jungle_a', 0.24, 16, 110, 1.5, 0.75, 1.25, {}], ['tree_jungle_b', 0.34, 14, 110, 1.5, 0.7, 1.25, {}],
@@ -23,7 +23,7 @@ const T = {
   ],
   karst_lagoon: [
     ['palm', 2.6, 20, 420, 1.1, 0.7, 1.2, { y: [0.8, 9] }], ['shrub', 3, 18, 260, 1.2, 0.8, 1.8, { y: [1.0, 9] }], ['broadleaf', 2.4, 18, 200, 1.2, 0.8, 1.8, { y: [1.0, 9] }], ['rock_a', 0.9, 18, 160, 1.2, 0.8, 3, { y: [-1.8, 1.6] }], ['rock_b', 0.9, 18, 160, 1.2, 0.8, 3, { y: [-1.8, 1.6] }],
-    ['tree_jungle_b', 4, 0, 0, 1, 0.25, 0.45, { on: 'tower' }], ['shrub', 150, 0, 0, 1, 1.4, 3.8, { on: 'tower' }], ['broadleaf', 30, 0, 0, 1, 1.4, 2.8, { on: 'tower' }], ['vine', 5, 0, 0, 1, 1, 2, { on: 'tower', hang: 1 }],
+    ['tree_jungle_b', 4, 0, 0, 1, 0.25, 0.45, { on: 'tower' }], ['shrub', 150, 0, 0, 1, 1.4, 3.8, { on: 'tower' }], ['broadleaf', 30, 0, 0, 1, 1.4, 2.8, { on: 'tower' }], ['vine', 10, 0, 0, 1, 1, 2, { on: 'tower', hang: 1 }],
   ],
   red_canyon: [
     ['shrub_dry', 0.8, 5.6, 26, 1.3, 0.7, 1.6, { clump: 13 }], ['grass_dry', 5, 5.2, 24, 1.5, 0.7, 1.4, { clump: 9 }], ['boulder', 0.3, 6.2, 24, 0.8, 0.4, 2.5, {}], ['rock_a', 0.18, 5.6, 24, 0.9, 0.3, 1.2, {}], ['rock_b', 0.17, 5.6, 24, 0.9, 0.3, 1.2, {}], ['cycad', 0.05, 7, 20, 1, 0.7, 1.2, {}],
@@ -36,12 +36,12 @@ const T = {
   ],
   cliff_caves: [
     ['tree_jungle_b', 0.4, 0, 60, 1.7, 0.35, 0.8, { on: 'rim' }], ['shrub', 1.6, 0, 26, 2, 1, 2.6, { on: 'rim' }], ['palm', 0.08, 0, 40, 1.2, 0.6, 0.9, { on: 'rim' }],
-    ['shrub', 3.2, 0, 0, 1, 1, 2.6, { on: 'face' }], ['vine', 0.35, 0, 0, 1, 1, 2, { on: 'face', hang: 1 }], ['fern', 1.6, 0, 0, 1, 1.4, 2.8, { on: 'face' }], ['tree_jungle_b', 0.12, 0, 0, 1, 0.22, 0.42, { on: 'face' }],
-    ['rock_b', 0.5, 18, 44, 0.9, 0.9, 4, { y: [-3, 3] }], ['rock_a', 0.5, 18, 44, 0.9, 0.9, 4, { y: [-3, 3] }], ['shrub', 34, 0, 0, 1, 1.2, 2.6, { on: 'tower' }], ['vine', 6, 0, 0, 1, 1, 2, { on: 'tower', hang: 1 }],
+    ['shrub', 3.2, 0, 0, 1, 1, 2.6, { on: 'face' }], ['vine', 0.8, 0, 0, 1, 1, 2, { on: 'face', hang: 1 }], ['fern', 1.6, 0, 0, 1, 1.4, 2.8, { on: 'face' }], ['tree_jungle_b', 0.12, 0, 0, 1, 0.22, 0.42, { on: 'face' }],
+    ['rock_b', 0.5, 18, 44, 0.9, 0.9, 4, { y: [-3, 3] }], ['rock_a', 0.5, 18, 44, 0.9, 0.9, 4, { y: [-3, 3] }], ['shrub', 34, 0, 0, 1, 1.2, 2.6, { on: 'tower' }], ['vine', 12, 0, 0, 1, 1, 2, { on: 'tower', hang: 1 }],
   ],
   cloud_valley: [
     ['conifer', 5.5, 22, 480, 0.9, 0.6, 1.25, { y: [1.6, 330], slope: 1.7, clump: 60, fill: -0.25 }], ['tree_jungle_a', 2.6, 18, 420, 0.9, 0.7, 1.2, { y: [1.4, 190], slope: 1.4 }], ['tree_jungle_b', 2.8, 14, 420, 0.9, 0.7, 1.3, { y: [1.4, 190], slope: 1.4 }],
-    ['shrub', 9, 5, 120, 1, 0.8, 2.6, { s: [500, 862], y: [60, 190], clump: 22 }], ['conifer', 3, 0, 0, 1, 0.2, 0.4, { on: 'tower' }], ['shrub', 60, 0, 0, 1, 1.4, 3, { on: 'tower' }], ['vine', 4, 0, 0, 1, 1.2, 2.2, { on: 'tower', hang: 1 }],
+    ['shrub', 9, 5, 120, 1, 0.8, 2.6, { s: [500, 862], y: [60, 190], clump: 22 }], ['conifer', 3, 0, 0, 1, 0.2, 0.4, { on: 'tower' }], ['shrub', 60, 0, 0, 1, 1.4, 3, { on: 'tower' }], ['vine', 9, 0, 0, 1, 1.2, 2.2, { on: 'tower', hang: 1 }],
   ],
   volcano: [
     ['boulder', 0.5, 6, 60, 1.6, 0.4, 2.8, {}], ['rock_d', 0.5, 5.6, 40, 1.6, 0.3, 1.8, {}], ['rock_a', 1.6, 5.4, 26, 1.8, 0.15, 0.7, {}], ['snag', 0.2, 9, 130, 1.4, 0.28, 0.6, { s: [-40, 590] }], ['snag_b', 0.16, 8, 110, 1.4, 0.35, 0.65, { s: [-40, 590] }], ['stump', 0.1, 6.5, 70, 1.4, 0.8, 1.7, { s: [0, 600] }], ['log_b', 0.06, 7.5, 60, 1.4, 0.8, 1.4, { s: [0, 600] }], ['shrub_dry', 0.25, 5.8, 40, 1.5, 0.5, 1.2, { s: [0, 600], clump: 15 }], ['grass_dry', 1.2, 5.4, 30, 1.5, 0.5, 1, { s: [0, 600], clump: 11 }],
@@ -91,9 +91,10 @@ function* colonnade(L, kinds, R, k, out, c) {
   out.set('banyan_arch', arch.flat()); out.set('aerial', air.flat()); out.set('snake_root', low.flat());
 }
 
-// A vine hangs clear of the rock below its root, or ledges would cut it into dark squares. r(y) = reach of the rock at height y, H = length.
-// Returns [reach, share of the scale]: a short vine where the rock comes forward, null where it comes too far.
-const hang = (r, y, H) => { const r0 = r(y); for (const k of [1, 0.6, 0.36]) { let m = r0; for (let i = 1; i <= 6; i++) m = Math.max(m, r(y - H * k * i / 6)); if (m - r0 < 0.9) return [m + 0.2, k]; } return null; };
+// A vine is a curtain 4 m wide and 8 m long. It hangs clear of the rock below its root, or ledges would cut it into dark squares, and all of its root line stays near the rock, or strands hang in the air beside a corner.
+// r(y, l) = reach of the rock at height y, l metres to the side; H = length. Returns [reach, share of the scale]: a small vine where the rock is uneven, null where it is too rough.
+const hang = (r, y, H) => { for (const k of [1, 0.6, 0.36]) { let m = -1e9, r0 = 1e9; for (const l of [0, -0.13, 0.13, -0.25, 0.25]) { r0 = Math.min(r0, r(y, l * H * k)); for (let i = 0; i <= 6; i++) m = Math.max(m, r(y - H * k * i / 6, l * H * k)); } if (m - r0 < 1) return [m + 0.2, k]; } return null; };
+const beside = (t, an, h, l) => { const a = l / Math.max(1, towerRadius(t, an, h)); return towerRadius(t, (an + a + 6.2832) % 6.2832, h) * Math.cos(a); };
 
 export function* scatterLeg(L, kinds, quality = 'high') {
   const out = new Map(), R = rng(L.seed * 131 + 77), k = quality === 'low' ? 0.5 : quality === 'medium' ? 0.75 : 1, water = L.waterY ?? -1e9, c = {};
@@ -124,8 +125,8 @@ export function* scatterLeg(L, kinds, quality = 'high') {
         if (!(++work % 20)) yield;
         let an = R() * 6.283, q = vine ? reach : Math.sqrt(R()) * reach; if (cl) { const [ha, hr] = hub[i & 1], x = Math.cos(ha) * hr + (R() + R() - 1) * 0.42, z = Math.sin(ha) * hr + (R() + R() - 1) * 0.42; an = (Math.atan2(z, x) + 6.283) % 6.283; q = Math.min(reach, Math.hypot(x, z)); }
         let lo = 0.55, hi = 1; const want = q * towerRadius(t, an, 0.72); for (let j = 0; j < 9; j++) { const m = (lo + hi) / 2; if (towerRadius(t, an, m) > want) lo = m; else hi = m; }
-        let sc = a + (b - a) * R(), d = want; if (vine) { const g = hang((v) => towerRadius(t, an, clamp((v - t.y0) / H)), t.y0 + lo * H, sizeOf(kind, kinds)[1] * sc); if (!g) continue; d = g[0]; sc *= g[1]; }
-        const h1 = sizeOf(kind, kinds)[1] * sc, x = t.x + Math.cos(an) * d, s = t.s - Math.sin(an) * d, y = t.y0 + lo * H - (vine ? h1 - 0.6 : 0.3 * sc); if (fits(L, kind, x, y, s, sc, kinds, c)) list.push(x, y, -s, vine ? 1.571 - an : R() * 6.283, sc);
+        let sc = a + (b - a) * R(), d = want; if (vine) { const g = hang((v, l) => beside(t, an, clamp((v - t.y0) / H), l), t.y0 + lo * H, sizeOf(kind, kinds)[1] * sc); if (!g) continue; d = g[0]; sc *= g[1]; }
+        const h1 = sizeOf(kind, kinds)[1] * sc, x = t.x + Math.cos(an) * d, s = t.s - Math.sin(an) * d, y = t.y0 + lo * H - (vine ? h1 : 0.3 * sc); if (fits(L, kind, x, y, s, sc, kinds, c)) list.push(x, y, -s, vine ? 1.571 - an : R() * 6.283, sc);
       }
     }
   }
@@ -140,8 +141,8 @@ export function* scatterLeg(L, kinds, quality = 'high') {
           if (!(++work % 40)) yield;
           const h = (t.flat ? 0.97 : 1) - (1 - 0.12) * Math.pow(R(), 1.5) * (o.hang ? 0.6 : 1), an = R() * 6.283, r = towerRadius(t, an, h), r2 = towerRadius(t, an, Math.max(0, h - 1.5 / t.h)), y = t.y0 + h * (t.y1 - t.y0);
           const x = t.x + Math.cos(an) * r, z = t.z + Math.sin(an) * r; if (y - t.y < 3 || plantMask(x, y, z, clamp((r2 - r) / 1.5 * 0.34 + t.green + (h > 0.85 ? 0.25 : 0), -1, 1)) < 0.45) continue;
-          let sc = (a + (b - a) * R()) * (h < 0.8 ? 0.8 : 1), d = r - 0.35 * sc; if (o.hang) { const g = hang((v) => towerRadius(t, an, clamp((v - t.y0) / (t.y1 - t.y0))), y, sizeOf(kind, kinds)[1] * sc); if (!g) continue; d = g[0]; sc *= g[1]; }
-          add(t.x + Math.cos(an) * d, y - (o.hang ? sizeOf(kind, kinds)[1] * sc - 0.3 : 0.25 * sc), -t.z - Math.sin(an) * d, sc, o.hang ? 1.571 - an : undefined);
+          let sc = (a + (b - a) * R()) * (h < 0.8 ? 0.8 : 1), d = r - 0.35 * sc; if (o.hang) { const g = hang((v, l) => beside(t, an, clamp((v - t.y0) / (t.y1 - t.y0)), l), y, sizeOf(kind, kinds)[1] * sc); if (!g) continue; d = g[0]; sc *= g[1]; }
+          add(t.x + Math.cos(an) * d, y - (o.hang ? sizeOf(kind, kinds)[1] * sc : 0.25 * sc), -t.z - Math.sin(an) * d, sc, o.hang ? 1.571 - an : undefined);
         }
       }
       continue;
@@ -151,8 +152,8 @@ export function* scatterLeg(L, kinds, quality = 'high') {
         if (!(++work % 40)) yield;
         const s = w.s0 + R() * (w.s1 - w.s0), top = w.top(s), y = top * (0.08 + 0.92 * Math.sqrt(R())), rec = {}, d = wallFace(w, s, y, rec), up = clamp((wallFace(w, s, y + 1.5) - d) / 1.5 * 0.34 - 0.12, -1, 1); if (rec.cave > 0.05) continue;
         const x = L.cx(s) + w.side * d; if (plantMask(x, y, -s, up) < 0.5) continue;
-        let sc = a + (b - a) * R(), px = x + w.side * 0.35 * sc; if (o.hang) { const g = hang((v) => -wallFace(w, s, v), y, sizeOf(kind, kinds)[1] * sc); if (!g) continue; px = L.cx(s) - w.side * g[0]; sc *= g[1]; }
-        add(px, y - (o.hang ? sizeOf(kind, kinds)[1] * sc - 0.3 : 0.25 * sc), s, sc, o.hang ? -w.side * 1.571 : undefined);
+        let sc = a + (b - a) * R(), px = x + w.side * 0.35 * sc; if (o.hang) { const g = hang((v, l) => w.side * (L.cx(s) - L.cx(s + l)) - wallFace(w, s + l, v), y, sizeOf(kind, kinds)[1] * sc); if (!g) continue; px = L.cx(s) - w.side * g[0]; sc *= g[1]; }
+        add(px, y - (o.hang ? sizeOf(kind, kinds)[1] * sc : 0.25 * sc), s, sc, o.hang ? -w.side * 1.571 : undefined);
       }
       continue;
     }

@@ -99,7 +99,7 @@ export async function createWorld({ renderer, scene, camera, quality = 'high', f
     U.uSunDir.value.copy(sunDir); U.uSunCol.value.set(...look.sun.color).multiplyScalar(look.sun.power);
     U.uFarSh.value = shadow.tex; U.uFarBox.value.copy(shadow.box); U.uFogH.value.set(...look.fog); U.uFogTint.value.set(...look.fogTint); U.uFogSun.value = look.fogSun;
     const c = leg.corridor(leg.length); U.uGate.value.set(-(leg.length - 105), c.maxY + 45, c.minY - 20, 0.09);
-    flora?.setStone?.(look.stone); water.setLook(look.water, leg.waterY); post.setLook(look); sun.shadow.needsUpdate = true;
+    flora?.setStone?.(look.stone, look.wood); water.setLook(look.water, leg.waterY); post.setLook(look); sun.shadow.needsUpdate = true;
   }
 
   function disposeLeg(leg) {

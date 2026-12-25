@@ -32,7 +32,7 @@ export const LOOKS = {
   },
   red_canyon: {
     A: lay('sand', 3.2, [1.5, 0.72, 0.42], 0.9), B: lay('pebbles', 2.8, [1.45, 0.75, 0.48], 0.9), C: lay('sand', 2.4, [1.75, 0.86, 0.5], 0.8), rock: lay('strata', 9, [1.05, 0.72, 0.58], 0.95),
-    stone: [0.35, 0.155, 0.08], moss: 0, mossTint: [1.3, 0.7, 0.42], streak: 0.35, strata: 1, far: 'none', forest: [0.3, 0.2, 0.1],
+    stone: [0.25, 0.092, 0.04], wood: [0.21, 0.155, 0.11], moss: 0, mossTint: [1.3, 0.7, 0.42], streak: 0.35, strata: 1, far: 'none', forest: [0.3, 0.2, 0.1],
     sun: { az: 21, color: [1, 0.92, 0.78], power: 7.5 }, env: 0.95, bounce: [0.5, 0.24, 0.12], sky: { tint: [0.82, 1, 1.22], sat: 1.4, gain: 1.0 },
     fog: [0.0014, 45, 40, 0.00045], fogTint: [1.12, 0.98, 0.88], fogSun: 0.35,
     vol: { density: 0.0008, h: 14, y: 40, noise: 0.8, scale: 45, shaft: 1.6, cloud: 0, cy: 0, ch: 1 },
@@ -41,7 +41,7 @@ export const LOOKS = {
   },
   savanna: {
     A: lay('forest', 3, [1.25, 0.98, 0.5], 0.7), B: lay('grass', 5, [1.35, 1.0, 0.46], 0.5), C: lay('sand', 2.6, [1.4, 1.0, 0.66], 0.9), rock: lay('face', 6, [1.35, 1.25, 1.1], 0.4),
-    stone: [0.19, 0.145, 0.1], moss: 0.45, mossTint: [1.1, 0.85, 0.35], streak: 0.3, strata: 0, far: 'none', forest: [0.3, 0.24, 0.1],
+    stone: [0.19, 0.145, 0.1], wood: [0.2, 0.15, 0.1], moss: 0.45, mossTint: [1.1, 0.85, 0.35], streak: 0.3, strata: 0, far: 'none', forest: [0.3, 0.24, 0.1],
     sun: { az: 60, elev: 15, color: [1, 0.66, 0.34], power: 7 }, env: 0.95, bounce: [0.26, 0.17, 0.07], sky: { tint: [1, 0.98, 1.05], sat: 1.3, gain: 0.36 },
     fog: [0.00035, 40, 15, 0.00022], fogTint: [1.05, 0.9, 0.78], fogSun: 0.2,
     vol: { density: 0.0006, amb: 0.7, h: 10, y: 20, noise: 0.8, scale: 60, shaft: 1.6, cloud: 0, cy: 0, ch: 1 },

@@ -98,6 +98,8 @@ export async function loadDinos(renderer, ids, onProgress = () => {}) {
   const gltf = Object.fromEntries(await Promise.all(files.map(async (f) => { const g = await loader.loadAsync(DIR + f + '.glb'); onProgress(++done / files.length); return [f, g]; })));
   const leather = gltf.mount_gear && await new THREE.TextureLoader().loadAsync('/tex/brown_leather/nor.jpg');
   if (leather) { leather.wrapS = leather.wrapT = THREE.RepeatWrapping; await prepTexture(leather, renderer); await prepMaterial(find(gltf.mount_gear.scene).material, renderer); }
+  // The baked wing beat squeezes the camber of the wing skin to -0.35 (mount) and 0.1 (pteranodon): the skin turns inside out or folds flat and its normals point down or sideways (torn pale strip on the upstroke).
+  for (const id of ['mount', 'pteranodon']) for (const t of gltf[id]?.animations.find((c) => c.name === 'fly').tracks ?? []) if (/^web.*scale$/.test(t.name)) t.values = t.values.map((v, i) => (i % 3 === 1 && v < 1 ? (1 + v) / 2 : v));
   const kinds = {};
   for (const id of ids) {
     const g = gltf[id], g1 = gltf[id + '.lod1'], meta = { ...g.scene.userData };

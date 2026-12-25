@@ -44,7 +44,7 @@ export function makeGaze(object) {
 const q3 = new THREE.Quaternion(), turnTo = (from, to, k) => from + Math.atan2(Math.sin(to - from), Math.cos(to - from)) * k;
 
 // Places of the escort in the rider's view: right of and above the line of sight (tangents), metres ahead. A wingspan of clear sky between any two.
-const SLOT = [[-0.7, 0.12, 7.6], [0.72, 0.2, 8.6], [-0.05, 0.44, 12.5]], STACK = { steer: 2.6, through: 1.6, up: 2.2 };
+const SLOT = [[-0.72, 0.13, 6.9], [0.75, 0.21, 7.7], [-0.05, 0.44, 11.4]], STACK = { steer: 2.6, through: 1.6, up: 2.2 };
 // Opens the jaws by k (0..1) on top of the running clip, as wide as the call of the species does.
 function makeBite(d) {
   const bone = d.bones?.jaw, tr = d.actions?.call?.getClip().tracks.find((q) => q.name === 'jaw.quaternion'); if (!bone || !tr) return () => {};
@@ -54,7 +54,7 @@ function makeBite(d) {
 }
 // Who comes close to the rider's face, and how. one, herd: ways of a single animal and of a group (see lines), few: how many a single way takes, n: most in a group, D: metres ahead of the rider's eye where its middle crosses the lane, b: metres beside him while it overtakes.
 const DASH = {
-  tyrannosaurus: { one: ['over', 'lunge'], D: 7.2, b: 4.1, scale: 1.15 }, triceratops: { one: ['over'], herd: ['stream', 'cross'], n: 6, D: 10.2, b: 4.8, scale: 1.1 }, parasaurolophus: { one: ['over'], herd: ['cross', 'stream'], n: 5, D: 9.7, b: 3.8, scale: 1.12 },
+  tyrannosaurus: { one: ['over', 'lunge'], D: 7.2, b: 4.1, scale: 1.15 }, triceratops: { one: ['over'], herd: ['stream', 'cross'], n: 6, D: 10.2, b: 4.8, scale: 1.1 }, parasaurolophus: { one: ['over'], herd: ['cross', 'stream'], n: 5, D: 10.5, b: 3.8, scale: 1.12 },
   velociraptor: { one: ['over'], few: 3, herd: ['cross', 'stream'], n: 7, D: 7.8, b: 2.2, scale: 1.7 }, stegosaurus: { one: ['brush'] }, ankylosaurus: { one: ['brush'] },
   pteranodon: { fly: true, one: ['over', 'sweep', 'under'], herd: ['flock', 'meet'], n: 10, D: 4.8, scale: 1.3 }, elasmosaurus: { fly: true, one: ['breach'], b: 5.2, scale: 1.4 }, spinosaurus: { fly: true, one: ['breach'], b: 5.1, scale: 1.15 },
 };
@@ -73,7 +73,7 @@ export async function createHerd(biomeId, biome, plan, env, seed, { dinos, root,
   const r = rng(seed ^ 0x51f15e), R = (a, b) => lerp(a, b, r()), agents = [], bodies = [], beats = plan.beats, L = env.length, stages = env.stages ?? [];
   const eye = new THREE.Vector3(), aim = new THREE.Vector3(), drop = env.sections[0].mode === 'run' ? env.sections[0].to : 0;
   let t = 0;
-  const make = (id, role, extra) => { const a = { id, role, info: INFO[id], b: null, x: 0, y: 0, z: 0, yaw: 0, s: 0, u: 0, v: 0, clip: '', state: 'wait', timer: 0, ph: r() * 6.28, look: 0, on: false, pitch: 0, bank: 0, stepT: 0, scale: 1, saidAt: -9, ...extra }; agents.push(a); return a; };
+  const make = (id, role, extra) => { const a = { id, role, info: INFO[id], b: null, x: 0, y: 0, z: 0, yaw: 0, s: 0, u: 0, v: 0, clip: '', state: 'wait', timer: 0, ph: r() * 6.28, look: 0, on: false, pitch: 0, bank: 0, stepT: 0, scale: 1, saidAt: -9, aside: 0, asks: 0, room: 0, ...extra }; agents.push(a); return a; };
 
   // ---- cast: who stands where ----
   const turn = {}, FROM = 230, met = new Set();
@@ -132,7 +132,7 @@ export async function createHerd(biomeId, biome, plan, env, seed, { dinos, root,
     }
   }
   const packs = biome.packs.map(([id, n], p) => Array.from({ length: n }, (_, k) => make(id, 'runner', { pack: p, k, n, scale: id === 'velociraptor' ? 1.45 : R(0.94, 1.06) })));
-  const air = Array.from({ length: Math.min(SLOT.length, biome.air) }, (_, k) => make('pteranodon', 'escort', { k, scale: R(1, 1.15), timer: 0.4 + k * 1.1 }));
+  const air = Array.from({ length: Math.min(SLOT.length, biome.air) }, (_, k) => make('pteranodon', 'escort', { k, scale: R(1.12, 1.26), timer: 0.4 + k * 1.1 }));
   const high = biome.air ? biome.air + 1 : 0; for (let i = 0; i < high; i++) make('pteranodon', 'soar', { s: lerp(120, L, (i + 0.5) / high), u: R(-1, 1) * 40, dy: R(8, 24), rad: R(14, 30), w: R(0.16, 0.3) * (r() < 0.5 ? -1 : 1) });
 
   // ---- bodies: as many per species as can be on screen together ----
@@ -141,10 +141,10 @@ export async function createHerd(biomeId, biome, plan, env, seed, { dinos, root,
     const all = agents.filter((a) => a.id === id && a.role !== 'runner').map(span); let n = 0;
     for (const [s] of all) n = Math.max(n, all.filter(([p, q]) => p <= s && q > s).length);
     n += Math.max(0, ...packs.filter((p) => p[0]?.id === id).map((p) => p.length));
-    n += id === 'pteranodon' ? 6 : id === 'tyrannosaurus' || (id !== 'brachiosaurus' && DASH[id].fly) ? 1 : 0; // for those that dash past; herds on land borrow the bodies of a resting pack
+    n += id === 'pteranodon' ? 6 : DASH[id]?.scale ? 1 : 0; // for those that dash past; herds on land borrow the bodies of a resting pack
     for (let i = 0; i < n; i++) { const d = dinos.spawn(id); d.object.visible = false; d.object.rotation.order = 'YXZ'; root.add(d.object); bodies.push({ id, d, object: d.object, gaze: makeGaze(d.object), bite: makeBite(d), user: null }); await slice(); }
   }
-  const take = (a) => { if (a.b) return true; const b = bodies.find((q) => !q.user && q.id === a.id); if (!b) return false; b.user = a; a.b = b; a.clip = ''; b.object.scale.setScalar(a.scale); const cast = a.role !== 'soar' && !(a.role === 'dash' && a.id === 'pteranodon') && (a.role !== 'far' || a.act === 'trek') && a.role !== 'escort'; b.object.traverse((m) => { if (m.isSkinnedMesh) m.castShadow = cast; }); return true; }; // flyers and distant animals throw no visible shadow
+  const take = (a) => { if (a.b) return true; const b = bodies.find((q) => !q.user && q.id === a.id); if (!b) return false; b.user = a; b.leaves = false; a.b = b; a.clip = ''; b.object.scale.setScalar(a.scale); const cast = a.role !== 'soar' && !(a.role === 'dash' && a.id === 'pteranodon') && (a.role !== 'far' || a.act === 'trek') && a.role !== 'escort'; b.object.traverse((m) => { if (m.isSkinnedMesh) m.castShadow = cast; }); return true; }; // flyers and distant animals throw no visible shadow
   const free = (a) => { a.on = false; if (a.b) { a.b.object.visible = false; a.b.user = null; a.b = null; } };
   const play = (a, clip, rate = 1, fade = 0.35) => { const k = clip + (rate * 5 | 0); if (a.clip !== k) { a.b.d.play(clip, { fade: a.clip ? fade : 0, rate }); a.clip = k; } };
   const meta = (a) => a.b?.d.meta ?? {};
@@ -194,8 +194,9 @@ export async function createHerd(biomeId, biome, plan, env, seed, { dinos, root,
       a.s = p.s < 12 ? p.s + a.ds + 2 : Math.max(2, p.s - 6 - rank * Math.max(4, len * 0.8) - (k % 2) * 2); a.u = lanes[a.side](a.s) + a.side * a.du; a.v = p.speed + 10; a.vu = 0; a.yaw = Math.PI; a.pitch = 0;
     });
   }
+  const soon = (p) => pass || (cue && (cue.until || p.s > cue.s - p.speed * 0.5)); // nobody new comes from behind just now
   function packTick(p, dt) {
-    if (!packs.length || !lanes || cue || pass) return;
+    if (!packs.length || !lanes || soon(p)) return;
     const live = active.some((a) => a.on && a.timer > 0 && a.info.len > 3), beat = beats.find((b) => b.type === 'stampede' && Math.abs(p.s - b.s) < 40);
     if (live || p.mode === 'fly' || p.s > drop - 130) return; // raptors do not fill the view: something bigger may join them
     if (agents.some((a) => a.role === 'rex' && (a.state === 'chase' || a.state === 'roar'))) { packWait = 0.8; return; }
@@ -205,15 +206,15 @@ export async function createHerd(biomeId, biome, plan, env, seed, { dinos, root,
 
   // ---- close passes: now and then animals burst from outside the picture and rush by right before the rider's face ----
   // Their lines are drawn in the rider's own frame: [seconds, metres ahead, metres to the side, metres above the eye]. So they keep their distance whatever he does meanwhile.
-  const rp = rng(seed ^ 0x71d3), moments = passMoments(plan, env, seed), past = [], phase = Math.floor(rp() * 3), dashers = {};
-  for (const id in DASH) if (DASH[id].scale && bodies.some((b) => b.id === id)) dashers[id] = Array.from({ length: DASH[id].n ?? 1 }, (_, k) => make(id, 'dash', { k, odd: rp(), home: { s: 0, u: 0, x: 0, z: 0, yaw: 0 }, trail: new Float32Array(5 * 64) }));
-  const STEP = 0.075, W = [0, 0, 0], O = { s: 0, u: 0, x: 0, y: 0, z: 0 }; let cue = null, pass = null, passed = -99, moment = 0, owed = 0, owes = false, tryIn = 0, lastSide = 0;
+  const rp = rng(seed ^ 0x71d3), moments = passMoments(plan, env, seed), past = [], dashers = {};
+  for (const id in DASH) if (DASH[id].scale && bodies.some((b) => b.id === id)) dashers[id] = Array.from({ length: DASH[id].n ?? 1 }, (_, k) => make(id, 'dash', { k, odd: rp(), home: { s: 0, u: 0, x: 0, z: 0, yaw: 0 }, trail: new Float32Array(5 * 64), give: new Float32Array(5) }));
+  const STEP = 0.075, W = [0, 0, 0], O = { s: 0, u: 0, x: 0, y: 0, z: 0 }, lowland = (s) => !!env.meadow && env.meadow(env.cx(s), -s) > 0.9; let cue = null, pass = null, passed = -99, moment = 0, owed = 0, owes = false, tryIn = 0, askIn = 0, asked = 0, lastSide = 0;
   // Where it is at time k of its line when the rider rides on for `more` seconds.
-  function wayAt(a, k, p, more, o) {
+  function wayAt(a, k, p, more, o, flat) { // flat: without the height of the ground
     along(a.keys, k, W); const ride = Math.min(more, 0.5) * 0.6, fly = DASH[a.id].fly; W[0] += a.dz; o.s = p.s + p.speed * more + W[0];
     if (fly) { o.u = p.u + p.vu * ride + W[1]; o.y = a.state === 'breach' ? env.waterY + W[2] : p.y + 0.55 + p.vy * ride + W[2]; }
-    else { o.s += Math.max(0, p.y - p.ground - 0.2) * 1.6 * smooth(1, 4, W[0]); o.u = lerp(p.u + p.vu * ride, a.u0, smooth(5, 8, Math.abs(W[1]))) + W[1]; } // a rider who jumps comes up to the height of its tail: it is further ahead then. Far to the side it keeps to the ground that was found free
-    o.x = env.cx(o.s) + o.u; o.z = -o.s; if (!fly) o.y = env.groundY(o.x, o.z); return o;
+    else { o.s += Math.max(0, p.y - p.ground - 0.2) * 1.6 * smooth(1, 4, W[0]); o.u = lerp(p.u + p.vu * ride, a.u0, smooth(5, 12, Math.abs(W[1]))) + W[1]; } // a rider who jumps comes up to the height of its tail: it is further ahead then. Far to the side it keeps to the ground that was found free
+    if (flat) return o; o.x = env.cx(o.s) + o.u; o.z = -o.s; if (!fly) o.y = env.groundY(o.x, o.z); return o;
   }
   // Is the whole body outside one edge of the picture? f: its direction in leg space.
   function unseen(a, o, fs, fu, camera) {
@@ -224,27 +225,29 @@ export async function createHerd(biomeId, biome, plan, env, seed, { dinos, root,
     }
     return out > 0;
   }
-  const solid = blockers(placed, flora?.kinds, env.solids, plan.rows, env), near = [];
+  const solid = blockers(placed, flora?.kinds, env.solids, plan.rows, env), near = [], block = new Set(); let asking = false; // asking: only who of those that go along with the rider would have to make room
   // Distance of a point from the axis of a standing or running animal.
   function offAxis(b, bx, bz, x, z) { const c = Math.sin(b.yaw), d = Math.cos(b.yaw), k = b.id === 'pteranodon' ? 0 : clamp((x - bx) * c + (z - bz) * d, b.info.ends[0] * b.scale, b.info.ends[1] * b.scale); return Math.hypot(bx + c * k - x, bz + d * k - z); }
   // The whole line is free of ground, trees, rocks, rows and other animals, and begins outside the picture. Leaves its trail for `apart`.
   function clean(a, p, camera) {
     const air = a.id === 'pteranodon', wet = a.state === 'breach', [back, front] = a.info.ends, k0 = a.scale, r = a.info.w * k0 + 0.25, half = air ? 3.2 * k0 : front * k0, tall = a.id === 'tyrannosaurus'; let n = 0; a.wall = 0;
     for (let k = 0; k <= a.keys.at(-1)[0] + a.lag && n < 64; k += STEP, n++) {
-      wayAt(a, k - a.lag, p, k, O); const { s, u, x, y, z } = O, c = env.corridor(clamp(s, 0, L)), own = p.u + p.vu * Math.min(k, 0.5) * 0.6, me = p.s + p.speed * k; if (Math.abs(s - me - 1) < 6 && Math.abs(u - own) < 6) a.wall = Math.max(a.wall, Math.sign(u - own) * u);
-      if (plan.rows.some((q) => s + half > q.s && s - half < q.o.s1) && (air || wet || Math.abs(u) < c.half + 2 + r)) return false;
-      if (air) { if ((Math.abs(u) > c.half - 1.8 && (env.walls?.length || Math.abs(u) > c.half + 3 || solid(x, z, 2.5) > 0)) || y < c.minY + 1.4 || (y > c.maxY + 8 && (y > c.maxY + 30 || solid(x, z, 2) > 0)) || y - env.groundY(x, z) < 2) return false; }
-      else if (wet) { if (Math.abs(u) > c.half + 1 || env.groundY(x, z) > env.waterY - (a.info.heavy ? 1.2 : 3) || solid(x, z, 3) > 0) return false; }
-      else if (Math.abs(y - env.groundY(env.cx(s), z)) > 1.6 || (env.waterY != null && y < env.waterY - 0.7) || (Math.abs(u) > c.half - 0.5 && solid(x, z, r) > 0)) return false;
+      wayAt(a, k - a.lag, p, k, O); const { s, u, x, y, z } = O, c = env.corridor(clamp(s, 0, L)), own = p.u + p.vu * Math.min(k, 0.5) * 0.6, me = p.s + p.speed * k, hid = s + half < me; if (Math.abs(s - me - 1) < 6 && Math.abs(u - own) < 6) a.wall = Math.max(a.wall, Math.sign(u - own) * u);
+      // Behind the rider nobody sees what it runs through.
+      if (!hid && plan.rows.some((q) => q.o.s1 > me && s + half > q.s && s - half < q.o.s1) && (air || wet || Math.abs(u) < c.half + 2 + r)) return false;
+      if (air) { if ((Math.abs(u) > c.half - 1.8 && (env.walls?.length || Math.abs(u) > c.half + 3 || solid(x, z, 2.5) > 0)) || y < c.minY + (lowland(s) ? 0.4 : 1.4) || (y > c.maxY + 8 && (y > c.maxY + 40 || solid(x, z, 2) > 0)) || y - env.groundY(x, z) < 2) return false; }
+      else if (wet) { if (Math.abs(u) > c.half + 1 || env.groundY(x, z) > env.waterY - (a.info.heavy ? 1.2 : 3) || solid(x, z, r + 0.5) > 0) return false; }
+      else if (Math.abs(y - env.groundY(env.cx(s), z)) > 1.6 || (env.waterY != null && y < env.waterY - 0.7) || (!hid && Math.abs(u) > c.half - 0.5 && solid(x, z, r) > 0)) return false;
       wayAt(a, k - a.lag + 0.06, p, k + 0.06, O); let fs = O.s - s, fu = O.u - u; if (!air) fs = Math.max(fs, 0.3); const l = Math.hypot(fs, fu); fs /= l; fu /= l; O.s = s; O.u = u; O.y = y;
       if (!k && !(wet ? y < env.waterY - 5 : unseen(a, O, fs, fu, camera))) return false; a.trail.set([s, u, y, fs, fu], n * 5);
       for (let i = 0; i <= 7; i++) { // from tail to nose
         const at = lerp(back, front, i / 7), j = at * k0, js = s + fs * j, ju = u + fu * j, jx = env.cx(js) + ju, leg = at > -1.7 * (a.info.len > 3 ? 1 : 0.4) && at < 3.3, ahead = js - me, side = Math.abs(ju - own), rj = (leg ? r : r * 0.6) - 0.15;
         // Clear of the rider and of his mount, whose beak is 4.3 m ahead of him. Head and tail of a tyrannosaur are above both.
         if (!air && !wet && (!tall || leg) && Math.hypot(Math.max(0, ahead - 4.3, -1.3 - ahead), Math.max(0, side - (ahead > 2.4 ? 0.3 : 0.9))) < rj + 0.3) return false;
-        for (const b of near) {
+        if (!hid) for (const b of near) {
           const rides = b.role === 'runner' || b.role === 'escort' || b.state === 'bolt', bs = b.s + b.v * k, bird = b.id === 'pteranodon', wide = bird ? 3.1 * b.scale : b.info.w * b.scale + (b.state === 'walk' ? 2 : 0.7);
-          if (Math.abs(y - b.y) < (bird ? (air ? 3 : 7) : air ? b.info.len * b.scale * 0.7 + 2 : 9) && offAxis(b, rides ? env.cx(bs) + b.u : b.x, rides ? -bs : b.z, jx, -js) < wide + (air ? 3.4 : wet ? 2 : rj)) return false;
+          if (air && bird ? Math.hypot((bs - s) / 3.4, (b.u - u) / 6.6, (y - b.y) / 3) < 1 // two wingspans side by side, less one behind the other
+            : Math.abs(y - b.y) < (bird ? (wet || tall ? 7 : a.info.len * k0 * 0.45 + 1.8) : air ? b.info.len * b.scale * (b.info.len > 15 ? 0.7 : 0.45) + 2 : 9) && offAxis(b, rides ? env.cx(bs) + b.u : b.x, rides ? -bs : b.z, jx, -js) < wide + (air ? 3.4 : wet ? 2 : rj)) { if (!asking || b.state === 'bolt' || !rides) return false; block.add(b); }
         }
       }
     }
@@ -265,19 +268,19 @@ export async function createHerd(biomeId, biome, plan, env, seed, { dinos, root,
     const out = [], { D, b, scale } = DASH[id], big = INFO[id].heavy, room = env.corridor(p.s).half - 2.6;
     for (const m of [-1, 1]) {
       const q = m * p.u, from = Math.min(8, room - q), to = room + q; // free air on the side it comes from and on the other
-      if ((way === 'over' || way === 'cross') && id !== 'pteranodon') for (const off of [2, 0, 1]) out.push([m, 1, (i) => { const f = way === 'cross' ? (i % 2) * m * (big ? 3.7 : 1.6) : 0; return [[0, -9.5, m * (b + 0.2) + f, 0], [0.55, -2, m * b + f, 0], [1, D * 0.55, m * b * 0.72 + f, 0], [1.35, D + 0.4, -m * b * 0.35 + f, 0], ...(off > 1 ? [[1.75, D - 0.5, -m * 9 + f, 0], [2.1, D - 5, -m * 14 + f, 0]] : [[1.75, D - 2, -m * (b + (off ? 0.4 : 2)) + f * 0.3, 0], [2.2, D - 8.5, -m * (b + (off ? 0.2 : 3)) + f * 0.1, 0], [2.6, D - 15, -m * (b + (off ? 0.2 : 3.2)), 0]])]; }, way === 'cross' ? (big ? 0.9 : 0.36) : 0.3, way === 'cross' ? (big ? 2.6 : 1) : 0]); // a herd comes two abreast
+      if ((way === 'over' || way === 'cross') && id !== 'pteranodon') for (const off of [2, 0, 1]) out.push([m, 1, (i) => { const f = way === 'cross' ? (i % 2) * m * (big ? 3.7 : 1.6) : 0; return [[0, -9.5, m * (b + 0.2) + f, 0], [0.55, -2, m * b + f, 0], [1, D * 0.55, m * b * 0.72 + f, 0], [1.35, D + 0.4, -m * b * 0.35 + f, 0], ...(off > 1 ? [[1.8, D - 0.2, -m * (b + 2.5) + f, 0], [2.25, D - 3.2, -m * (b + 8) + f, 0], [2.7, D - 7.5, -m * (b + 14) + f, 0]] : [[1.8, D - 1, -m * (b + (off ? 0.4 : 2)) + f * 0.3, 0], [2.25, D - 5, -m * (b + (off ? 0.2 : 3)) + f * 0.1, 0], [2.7, D - 9.9, -m * (b + (off ? 0.2 : 3.2)), 0], [3.2, D - 15.5, -m * (b + (off ? 0.2 : 3.2)), 0]])]; }, way === 'cross' ? (big ? 0.9 : 0.36) : 0.3, way === 'cross' ? (big ? 2.6 : 1) : 0]); // a herd comes two abreast. Then it falls back at a trot: overtaken any faster it would run on the spot
       else if (way === 'lunge') out.push([m, 1.15, () => [[0, -9.5, m * (b + 0.8), 0], [0.5, -3.5, m * (b + 0.3), 0], [0.95, 0.7, m * b, 0], [1.45, 1.6, m * b, 0], [1.9, -3, m * (b + 0.8), 0], [2.35, -11, m * (b + 1.6), 0]], 0, 0]);
       else if (way === 'stream') out.push([m, 1.2, (i) => { const [back, front] = INFO[id].ends, g = (front - back) * scale + 0.6, col = big && i > 3 ? 1 : 0, z = (big ? 13.5 - col * 4 : 9.5) - (big ? (i >> 1) % 2 : i >> 1) * g - (i % 2) * g * 0.45, u = (i % 2 ? -m : m) * (b + (big ? col * 3.6 : (i >> 1) % 2 * 1.1)); return [[0, z - 22, u * 1.12, 0], [0.8, z - 8, u, 0], [1.4, z - 0.6, u, 0], [1.8, z - 0.9, u * 1.05, 0], [2.5, z - 12, u * 1.2, 0], [3, z - 22.5, u * 1.3, 0]]; }, 0.05, 0]);
       else if (way === 'flock') out.push([m, 1, (i) => { const du = m * RING[i][0], dy = RING[i][1]; return [[0, -10, du * 1.1, dy * 1.15], [0.55, -1, du, dy], [0.82, 4.5, du * 0.95, dy * 0.95], [1.15, 10.5, du * 0.6, dy * 0.4 + 0.5], [1.55, 14, du * 0.8, dy * 0.4 + 6], [1.95, 11, du, 14], [2.3, 3, du * 1.05, 19]]; }, 0.19, 0]);
-      else if (way === 'meet') out.push([m, 0.85, (i) => { const du = m * RING[i][0], dy = RING[i][1]; return [[0, 24, du * 0.6, 29], [0.5, 18, du * 0.55, dy * 0.3 + 7], [0.9, 9.5, du * 0.7, dy * 0.6 + 0.8], [1.15, 3, du, dy], [1.35, -4, du, dy + 0.3], [1.75, -19, du, dy + 2]]; }, 0.2, 0]);
+      else if (way === 'meet') out.push([m, 0.85, (i) => { const du = m * RING[i][0], dy = RING[i][1]; return [[0, 42, du * 0.6, 39], [0.45, 27, du * 0.55, dy * 0.3 + 17], [0.85, 13.2, du * 0.7, dy * 0.6 + 3.5], [1.15, 3, du, dy], [1.35, -4, du, dy + 0.3], [1.75, -18, du, dy + 2]]; }, 0.2, 0]); // dives from the sky ahead and comes towards him at 12 m/s all the time
       else if (way === 'breach') { // leaps from the water ahead, beside the line of flight, and falls back as the rider goes by; its neck reaches up to his eyes
-        const h = big ? clamp(p.y - env.waterY - 4.4, -2.6, 2) : clamp(p.y - env.waterY - 5, -0.6, 5.5); if (p.y - env.waterY < 12) for (const u of [b, b + 1.3]) out.push([m, 0.95, () => [[0, 16, m * u, -7], [0.4, 12, m * u, h - 2.2], [0.85, 6.6, m * u, h], [1.25, 3, m * (u + 0.2), h - 0.4], [1.8, -3, m * (u + 1), -6], [2.1, -7, m * (u + 1.5), -8]], 0, 0]);
+        const h = big ? clamp(p.y - env.waterY - 4.4, -2.6, 2) : clamp(p.y - env.waterY - 5, -0.6, 7.5); if (p.y - env.waterY < 12.5) for (const u of [b, b + 1.3]) out.push([m, 0.95, () => [[0, 16, m * u, -7], [0.4, 12, m * u, h - 2.2], [0.85, 6.6, m * u, h], [1.25, 3, m * (u + 0.2), h - 0.4], [1.8, -3, m * (u + 1), -6], [2.1, -7, m * (u + 1.5), -8]], 0, 0]);
       } else if (id === 'pteranodon') {
-        const away = [['up', [[1.4, 5.9, -m * 1.5, 0.8], [1.9, 5.6, -m * 2.4, 7], [2.25, 5, -m * 3, 14]]]]; if (to > 11.5) away.push(['out', [[1.35, 6, -m * 3.4, 0.6], [1.9, 5.2, -m * 11.5, 2.6], [2.3, 4.5, -m * 20, 5]]], ['down', [[1.35, 6.2, -m * 3.4, 0.2], [1.9, 5.2, -m * 11.5, -3.5], [2.3, 4.5, -m * 20, -8]]]);
+        const away = [['up', [[1.6, 5.6, -m * 1.5, 0.7], [2.1, 5.6, -m * 2.4, 7], [2.45, 5, -m * 3, 14]]]]; if (to > 11.5) away.push(['out', [[1.5, 5.8, -m * 2.6, 0.6], [2.05, 5.2, -m * 10.5, 2.6], [2.45, 4.5, -m * 19, 5]]], ['down', [[1.5, 6, -m * 2.6, 0.2], [2.05, 5.2, -m * 10.5, -3.5], [2.45, 4.5, -m * 19, -8]]]);
         for (const [end, tail] of away) {
           if (way === 'over') out.push([m, 0.85, () => [[0, -8, m * 1.4, 5.4], [0.45, -0.5, m * 0.5, 3.9], [0.85, D, 0, 0.3], ...tail], 0, 0]);
           if (way === 'sweep' && from > 5) out.push([m, 0.92, () => [[0, -5, m * from, 5.5], [0.45, 3, m * from * 0.75, 4.4], [0.92, D + 0.9, 0, 0.4], ...tail], 0, 0]);
-          if (way === 'under' && end !== 'down') out.push([m, 1, () => [[0, -7, m * 2, -6.4], [0.5, 2.4, m * 0.8, -5.8], [1, D + 2.9, 0, -0.6], [1.35, D + 2.1, -m * 1.2, 3], ...tail.slice(1)], 0, 0]);
+          if (way === 'under' && end !== 'down') out.push([m, 1, () => [[0, -7, m * 2, -6.4], [0.5, 2.4, m * 0.8, -5.8], [1, D + 2.9, 0, -0.6], [1.45, D + 1.6, -m * 1.2, 2.2], ...tail.slice(1)], 0, 0]);
         }
       }
     }
@@ -294,58 +297,91 @@ export async function createHerd(biomeId, biome, plan, env, seed, { dinos, root,
     return null;
   }
   // Sends off one way, if a line for it is free.
-  function launch(o, p, camera) {
+  function launch(o, p, camera, ask = false) {
     near.length = 0; for (const b of agents) if (b.on && b.role !== 'dash' && Math.abs(b.s - p.s - 15) < 75) near.push(b);
-    if (o.kind === 'brush') { pass = brush(o.id, p); return !!pass; }
-    const spare = bodies.filter((b) => b.id === o.id && !b.user).length, all = lines(o.id, o.kind, p), herd = o.n > 1, duo = o.kind === 'cross', want = duo ? (INFO[o.id].heavy ? 4 : 6) : herd ? DASH[o.id].n : DASH[o.id].few ?? 1, least = herd ? (DASH[o.id].fly ? 5 : 4) : DASH[o.id].few ? 2 : 1; if (spare < least) return false;
+    if (o.kind === 'brush') { if (!ask) pass = brush(o.id, p); return !!pass; } let few = null; asking = ask;
+    const spare = bodies.filter((b) => b.id === o.id && !b.user).length, all = lines(o.id, o.kind, p), herd = o.n > 1, duo = o.kind === 'cross', want = duo ? (INFO[o.id].heavy ? 4 : 6) : herd ? DASH[o.id].n : DASH[o.id].few ?? 1, least = herd ? 4 : DASH[o.id].few ? 2 : 1; if (spare < least) return false;
     all.sort((x, y) => (x[0] === lastSide) - (y[0] === lastSide)); // from the other side than last time
     for (const [m, peak, keys, lag, dz] of all) {
-      const go = []; for (const a of dashers[o.id]) {
+      const go = []; block.clear(); for (const a of dashers[o.id]) {
         if (go.length >= Math.min(want, spare)) break; const i = duo ? a.k : go.length; a.keys = keys(a.k); a.state = o.kind; a.side = m; a.lag = (duo ? i >> 1 : i) * lag + (herd ? a.odd * Math.min(lag, 0.2) * 0.35 : 0); a.dz = (i % 2) * dz; a.u0 = p.u; a.peak = peak; a.scale = DASH[o.id].scale * (herd ? (o.id === 'pteranodon' ? 0.8 : 0.92) + a.odd * 0.16 : 1);
         if (clean(a, p, camera) && go.every((b) => apart(a, b))) go.push(a);
       }
-      if (go.length < least) continue;
-      for (const [i, a] of go.entries()) { take(a); a.on = true; a.i = i; a.of = go.length; a.at = -a.lag; a.told = 0; a.bank = a.pitch = a.vy = a.stepT = 0; a.y = a.gy = wayAt(a, a.at, p, 0, O).y; a.yaw = Math.PI; a.look = 1; const c = a.b.d.actions.run; if (c) { play(a, 'run', 1.5); c.time = a.odd * c.getClip().duration; } }
-      pass = go; lastSide = m; return true;
+      if (go.length < least) continue; if (ask) { if (!few || block.size < few.length) few = [...block]; continue; }
+      for (const [i, a] of go.entries()) { take(a); a.on = true; a.i = i; a.of = go.length; a.at = -a.lag; a.told = 0; a.bank = a.pitch = a.vy = a.stepT = 0; a.give.fill(0); a.y = a.gy = wayAt(a, a.at, p, 0, O).y; a.yaw = Math.PI; a.look = 1; const c = a.b.d.actions.run; if (c) { play(a, 'run', 1.5); c.time = a.odd * c.getClip().duration; } }
+      pass = go; lastSide = m; for (const b of agents) if (b.aside > t) b.aside = t + (herd ? PASS.herd : PASS.secs); return true;
     }
-    return false;
+    if (few) for (const b of few) { b.asks = b.aside > t ? b.asks + 1 : 0; b.aside = t + 0.6; b.far = (herd && DASH[o.id].fly) || o.id === 'tyrannosaurus' ? 1.6 : 1; if (b.asks > (past.length ? 2 : 1) || (b.role === 'escort' && o.kind === 'breach')) b.timer = Math.min(b.timer, -0.2); } return false; // who flies above a leap from the water, or is still in the way after some time, goes away
   }
   // What this leg has to offer at the moment.
   function offers(p, m) {
     const out = []; for (const id in DASH) {
       const q = DASH[id]; if (!!q.fly !== m.s >= drop || !(dashers[id] || agents.some((a) => starter(a, id, m.s + 18, m.to + 30)))) continue;
-      for (const kind of q.one) if (kind !== 'breach' || (env.waterY != null && p.y - env.waterY < 16)) out.push({ id, kind, n: 1 }); for (const kind of q.herd ?? []) out.push({ id, kind, n: q.n });
+      for (const kind of q.one) if ((kind !== 'brush' || cue?.until) && (kind !== 'breach' || (env.waterY != null && p.y - env.waterY < 16))) out.push({ id, kind, n: 1 }); for (const kind of q.herd ?? []) out.push({ id, kind, n: q.n });
     }
     return out;
   }
+  // Slow heavy ones do not come from behind: one that stands just ahead, beside a clear stretch, is startled. Once a leg, in place of the pass that is due next if that one is near.
+  function startle(p, camera) {
+    if (p.mode !== 'run' || t - passed < PASS.apart || past.some((o) => o.kind === 'brush') || (chase.length && !past.some((o) => o.id === 'tyrannosaurus')) || chase.some((b) => p.s > b.s - 90 && p.s < b.s + 205)) return;
+    for (const id in DASH) if (DASH[id].one[0] === 'brush' && agents.some((a) => starter(a, id, p.s + 20, p.s + 31)) && passFree(plan, env, p.s, p.speed, 3.8, 2.8) && launch({ id, kind: 'brush', n: 1 }, p, camera)) { past.push({ id, kind: 'brush', n: 1 }); cue = null; if (moments[moment]?.to < p.s + 13 * p.speed) moment++; return; }
+  }
   function passTick(p, dt, open, camera) {
-    if (pass) { if (!pass.some((a) => a.on && a.state !== 'gone')) { pass = null; passed = t; } return; }
+    if (pass) { if (!pass.some((a) => a.on && a.state !== 'gone')) { pass = null; passed = t; for (const a of agents) if (a.role === 'escort') a.dive = Math.min(a.dive, a.j * 1.2); } return; } // those that fly along come close again at once
     while (moments[moment] && p.s > moments[moment].to) { if (cue === moments[moment]) { owed++; cue = null; } moment++; }
-    const m = moments[moment], LEAD = m?.s < drop ? 2.2 : 1.2; if (!cue && m && (m.due || owed) && p.s > m.s - p.speed * LEAD && t - passed > PASS.apart - LEAD) { if (!m.due) owed--; cue = m; cue.i = -1; cue.herd = owes || (past.length + phase) % 3 === 2; cue.order = passOrder(offers(p, m), past, rp, cue.herd); }
+    const m = moments[moment], LEAD = m?.s < drop ? 2.2 : 1.2; if (!cue && m && (m.due || owed) && p.s > m.s - p.speed * LEAD && t - passed > PASS.apart - LEAD) { if (!m.due) owed--; cue = m; cue.i = -1; cue.herd = owes || (m.herd && !(past.at(-1)?.n > 1) && rp() < 0.75); cue.order = passOrder(offers(p, m), past, rp, cue.herd); if (moment && !past.length) for (const a of agents) if ((a.role === 'runner' || a.role === 'escort') && a.on) a.timer = Math.min(a.timer, -0.2); } // the first chance was missed: whoever runs or flies beside him leaves the way, and his body, to the next
+    if (open && !cue?.until) startle(p, camera); if (pass) return;
     if (cue?.until) { if (t > cue.until) cue = null; else cue.order ??= offers(p, { s: p.s, to: p.s + 60 }).filter((o) => !cue.kind || cue.kind === o.id || cue.kind === o.kind || cue.kind === o.id + ' ' + o.kind || (cue.kind === 'herd' && o.n > 1)); } if (!cue) return;
-    for (const a of agents) if ((a.role === 'runner' || (a.role === 'escort' && cue.herd)) && a.on) a.timer = Math.min(a.timer, -0.01); // the pack gives way
+    if ((askIn -= dt) < 0 && cue.order.length) { askIn = 0.2; const rex = cue.order.filter((o) => o.id === 'tyrannosaurus' && cue.order[0].id === o.id); launch(rex.length ? rex[asked++ % rex.length] : cue.order[Math.max(0, cue.i ?? 0) % cue.order.length], p, camera, true); } // those in the way step aside, the others stay as they are; for a tyrannosaur each of his ways in turn
     if ((tryIn -= dt) > 0 || !open || !cue.order.length || (p.mode === 'fly') !== p.s >= drop || (!cue.until && (p.s < cue.s || t - passed < PASS.apart)) || agents.some((a) => a.role === 'rex' && a.on && a.state !== 'wait')) return;
     tryIn = cue.to - cue.s < 25 ? 0 : 0.06; const first = !cue.until && p.s < lerp(cue.s, cue.to, 0.4) ? Math.max(1, cue.order.findIndex((q) => (cue.order[0].id === 'tyrannosaurus' ? q.id !== 'tyrannosaurus' : !cue.herd || q.n < 2))) : cue.order.length, o = cue.order[(cue.i = (cue.i ?? -1) + 1) % Math.min(first, cue.order.length)]; // one way at a time; what was wished for has the first part of the stretch for itself
-    if ((cue.until || passFree(plan.rows, env, p.s, p.speed, o.n > 1 || o.kind === 'brush' || DASH[o.id].few ? PASS.herd : PASS.secs)) && launch(o, p, camera)) { owes = !!cue.herd && o.n < 2; past.push(o); cue = null; }
+    if ((cue.until || passFree(plan, env, p.s, p.speed, o.kind === 'brush' ? 3.2 : o.n > 1 || DASH[o.id].few ? PASS.herd : PASS.secs)) && launch(o, p, camera)) { owes = !!cue.herd && o.n < 2; past.push(o); cue = null; }
   }
   // Voice, gust and shake at the right moment.
   function tell(a, soon, now, shake) {
     if (soon && a.told < 1) { a.told = 1; const from = a.side * 0.9; fx.whoosh?.(from, -from, 1.3, DASH[a.id].fly ? 1.1 : 0.9); fx.sound(a.info.voice, a.b.object, 1, { pan: from, to: -from, secs: 1.1 }); }
     if (now && a.told < 2) { a.told = 2; fx.shake(shake); if (a.id === 'pteranodon') fx.sound('flap', a.b.object, 1); }
   }
+  // Whatever the rider does while it passes, ROOM metres of air stay between its skin and his mount.
+  // N: metres by which its line must give way at time k: ahead, to the left, to the right, up, down. Whichever way out is shorter: ahead of the rider or around him.
+  const ROOM = 1.45, YIELD = 0.4, GRID = 0.05, N = [0, 0, 0, 0, 0], G = [0, 0, 0, 0, 0]; let sway = 0, spread = 0; // sway: his speed to the side without its jolts, 0..1: the wings of the mount are open in a jump
+  const either = (on, other, j) => { N[0] = on * smooth(-Math.min(1.2, other) - 1e-6, 0, other - on); N[j] = other * smooth(-Math.min(1.2, on) - 1e-6, 0, on - other); }; // the shorter one, and both where they are equally long: the change from one to the other is smooth
+  function need(a, k, p) {
+    N.fill(0); wayAt(a, k + GRID, p, 0, O, true); const s1 = O.s, u1 = O.u; wayAt(a, k, p, 0, O, true); const g = a.scale, bird = a.id === 'pteranodon', ds = O.s - p.s, du = O.u - p.u, vu = (u1 - O.u) / GRID + sway * 0.6, vs = Math.max((s1 - O.s) / GRID + p.speed, bird ? -99 : 5), l = Math.hypot(vs, vu), fs = vs / l, fu = vu / l;
+    if (bird) {
+      const below = O.y < p.y + 0.55; rolled(ds, du, O.y, p); const x = O.u - p.u, dy = O.y - p.y - 0.55, S = 3.1 * g, hard = Math.min(1, Math.max(Math.abs(p.bank) * 6, Math.abs(sway) / 3)), lift = lerp(1.6, below ? 3 : 1.8, hard) * g + S * hard * Math.abs(Math.sin(a.bank)), reach = (0.9 + 2.2 * Math.abs(fu)) * g; let up = 0, on = 0;
+      const room = (front, behind, at1) => { // it stays above or below the wings and the beak; more so while the rider steers, as wing tips then swing towards each other
+        const gap = Math.max(0, ds - front, behind - ds); if (gap >= ROOM) return; let low = 9; for (let i = -3; i <= 3; i++) { const at = i * at1 / 3, d = Math.abs(at - x); low = Math.min(low, (below ? -dy : dy) - (below ? 1.4 + Math.abs(at) * 0.3 : 0.1 + Math.abs(at) * 0.5) - 0.3 - Math.min(1, d / S) * lift + Math.max(0, d - S) * 4); }
+        const v = (Math.sqrt(ROOM * ROOM - gap * gap) - low) * Math.min(1, (ROOM - gap) / 0.5); if (v > 0) { up = Math.max(up, v); on = Math.max(on, (front + ROOM - ds) * Math.min(1, v / 0.5)); } };
+      room(2.2 + reach, -2 - reach, 4.8); if (a.state === 'under') room(4.1 + 0.9 * g, -9, 1); either(on, up, below ? 4 : 3); return;
+    }
+    const side = du < 0 ? -1 : 1, [back, front] = a.info.ends, wide = 1.1 + 1.9 * spread; let out = 0, on = 0;
+    for (let i = 0; i <= 7; i++) {
+      const at = lerp(back, front, i / 7), leg = at > -1.7 * (a.info.len > 3 ? 1 : 0.4) && at < 3.3, z = ds + fs * at * g, head = at < 2 || !a.info.heavy ? 0 : a.state === 'lunge' ? 0.5 + 1.2 * Math.min(1, spread + Math.abs(sway) / 9) : 0.8 + 0.6 * spread, need = ROOM + a.info.w * g * (leg || a.info.heavy === 1 ? 1 : 0.6) + head, gap = Math.max(0, z - 4.2, -2 - z); if (gap >= need || (a.id === 'tyrannosaurus' && at < 0 && !leg && a.state !== 'lunge' && spread < 0.1)) continue; // its tail swings over both
+      const v = (wide + Math.sqrt(need * need - gap * gap) - side * (du + fu * at * g - 0.32 * sway / p.speed * clamp(z, -2, 4.2))) * Math.min(1, (need - gap) / 0.5); if (v > 0) { out = Math.max(out, v); on = Math.max(on, (4.2 + need - z) * Math.min(1, v / 0.5)); }
+    }
+    either(on, out, side < 0 ? 1 : 2);
+  }
+  // A flyer keeps its place beside the wings of the mount when they bank: turns the point O with them.
+  function rolled(ds, du, y, p) { const dy = y - p.y - 0.55, roll = p.bank * 0.8 * (1 - smooth(8, 16, Math.hypot(ds, du, dy))), c = Math.cos(roll), s = Math.sin(roll); O.u = p.u + du * c - dy * s; O.y = p.y + 0.55 + du * s + dy * c; return roll; }
+  // Gives way in time and comes back slowly, so that it never jumps. G: what is needed now and shortly before and after, at fixed times of its line.
+  function berth(a, p, dt) {
+    G.fill(0); for (let i = Math.ceil((a.at - YIELD) / GRID); i * GRID < a.at + YIELD; i++) { need(a, i * GRID, p); const w = 1 - smooth(0, YIELD, Math.abs(i * GRID - a.at)); for (let j = 0; j < 5; j++) G[j] = Math.max(G[j], N[j] * w); }
+    for (let j = 0; j < 5; j++) G[j] = a.give[j] += clamp(G[j] - a.give[j], -24 * dt, 24 * dt); // when the rider himself turns sharply
+  }
   // An animal that gallops right beside the rider is a wall: he does not steer into it.
-  function keepOff(a, p, gap, side = a.side) { const d = side * (a.u - p.u); if (d < gap) { p.u -= side * Math.min(gap - d, 0.25); p.vu = side * Math.min(0, side * p.vu); } }
+  function keepOff(a, p, gap, dt, side = a.side) { const d = side * (a.u - p.u); if (d < gap) { p.u -= side * Math.min(gap - d, 15 * dt); p.vu = side * Math.min(0, side * p.vu); } }
 
   const herd = {
     agents, bodies, moments,
     get passing() { return !!(cue || pass); }, get pass() { return pass; },
     flyby(kind) { if (!pass) cue = { kind, until: t + 5, herd: true }; }, // debug: as soon as a line is free, whatever the rows and the clock say. kind: a species | a way | 'herd' | 'species way'
     update(p, dt, camera, open = false) {
-      t += dt; passTick(p, dt, open, camera); camera.getWorldPosition(eye); const flying = p.mode === 'fly', aloft = flying || (drop && p.s > drop - 125) || lonely > 0.5; let live = 0, company = false; // pterosaurs keep a runner company while nothing big gallops beside him
+      t += dt; spread += ((p.mode === 'run' && !p.grounded ? 1 : 0) - spread) * damp(14, dt); sway += (p.vu - sway) * damp(12, dt); passTick(p, dt, open, camera); camera.getWorldPosition(eye); const flying = p.mode === 'fly', aloft = flying || (drop && p.s > drop - 125) || lonely > 0.5; let live = 0, company = false; // pterosaurs keep a runner company while nothing big gallops beside him
       for (const a of agents) if (a.on && ((a.role === 'runner' && a.info.len > 3 && a.timer > 0) || (a.role === 'rex' && a.s - p.s < 45))) company = true; lonely = company ? 0 : lonely + dt; for (const a of agents) if (a.role === 'escort' && a.on && a.timer > 0) live++;
       packTick(p, dt);
       for (const a of agents) {
-        let look = 0, target = eye, up = 0.5, bite = -1, lean = 0; a.timer -= dt;
+        let look = 0, target = eye, up = 0.5, bite = -1, lean = 0; a.timer -= dt; a.room += ((a.aside > t ? a.far : 0) - a.room) * damp(3, dt);
         const ds = a.s - p.s;
         if (a.role === 'stand' || a.role === 'far') {
           const seen = a.state !== 'gone' && ds > -22 && ds < (a.role === 'far' ? 400 : FROM);
@@ -368,12 +404,13 @@ export async function createHerd(biomeId, biome, plan, env, seed, { dinos, root,
               if (r() < dt * 0.9) fx.dustAt(a.x + Math.sin(a.yaw) * 2, a.y, a.z + Math.cos(a.yaw) * 2, 2, 0.9, 1.4);
             } else if (a.act === 'walk' && a.state !== 'call' && ds < 90) { if (a.state !== 'walk') { a.state = 'walk'; a.timer = 99; a.turn = 0; } }
             else if (a.act === 'aside' && dist < 25 + a.k * 4 && a.state !== 'call' && !a.went) { a.went = true; a.state = 'walk'; a.away = Math.atan2(a.side, -0.6 - a.k * 0.3); a.timer = 6; }
-            else if (a.act === 'join' && clear(a.side, a.s, a.st) > 70 && !flying && lanes && !cue && !pass && ds < 24 + a.k * 5 && p.s < drop - 170 && !active.some((q) => q.on)) { a.role = 'runner'; a.state = 'run'; a.timer = R(8, 11); a.ds = 9 + a.k * Math.max(5, a.info.len * 0.8); a.du = (a.k % 2) * 2.2; a.v = 3; a.vu = 0; a.u = a.x - env.cx(a.s); a.once = true; say(a, 0.8); if (a.k === 0) active = agents.filter((q) => q.st === a.st); continue; }
+            else if (a.act === 'join' && clear(a.side, a.s, a.st) > 70 && !flying && lanes && !soon(p) && ds < 24 + a.k * 5 && p.s < drop - 170 && !active.some((q) => q.on)) { a.role = 'runner'; a.state = 'run'; a.timer = R(8, 11); a.ds = 9 + a.k * Math.max(5, a.info.len * 0.8); a.du = (a.k % 2) * 2.2; a.v = 3; a.vu = 0; a.u = a.x - env.cx(a.s); a.once = true; say(a, 0.8); if (a.k === 0) active = agents.filter((q) => q.st === a.st); continue; }
             else if (a.act === 'bolt' && flying && p.s > a.go && a.s < a.end && a.state !== 'bolt') { a.state = 'bolt'; a.vu = 0; if (a.k < 2) say(a, 0.9); }
-            else if (a.act === 'perch' && a.k > 0 && ds < 34 - a.k * 3 && a.state !== 'gone' && flying && !cue && !pass && a.slot(p)) { live++; a.role = 'escort'; a.state = 'in'; a.once = true; a.timer = R(6, 9); a.u = a.x - env.cx(a.s); a.hy = a.y - p.y; a.v = 8; a.placed = false; say(a, 0.7); continue; }
+            else if (a.act === 'perch' && a.k > 0 && ds < 34 - a.k * 3 && a.state !== 'gone' && flying && !soon(p) && a.slot(p)) { live++; a.role = 'escort'; a.state = 'in'; a.once = true; a.timer = R(6, 9); a.u = a.x - env.cx(a.s); a.hy = a.y - p.y; a.v = 8; a.placed = false; say(a, 0.7); continue; }
           }
           if (a.state === 'brush') { // startled, it gallops along the edge of the lane and the rider passes it closely
-            const gap = a.info.w * a.scale + 2.2; runAlong(a, p, dt, 0, p.u + a.side * gap, 1.6, 7.5); if (Math.abs(ds) < a.info.len * a.scale * 0.6 + 2) keepOff(a, p, gap - 0.5); play(a, 'run', clamp(a.v / (meta(a).runSpeed ?? 4), 0.8, 2.3)); heavySteps(a, dt, dist); if (r() < dt * 14) fx.dustAt(a.x, a.y, a.z, 2, 0.9, 2); tell(a, ds < 9, ds < 3, 0.3); look = 0.7; if (ds < -9) a.state = 'gone';
+            const gap = a.info.w * a.scale + 2.5 + Math.abs(Math.sin(a.yaw)) * a.info.len * a.scale * 0.45, wide = gap + 1.3 * spread; runAlong(a, p, dt, 0, p.u + a.side * wide, 1.6, 7.5); if (Math.abs(ds) < a.info.len * a.scale * 0.6 + 2) { keepOff(a, p, gap - 0.2, dt); a.u += a.side * clamp(wide - a.side * (a.u - p.u), 0, 8 * dt); } // the tail swings in as it turns away; the wings of the mount open in a jump
+            play(a, 'run', clamp(a.v / (meta(a).runSpeed ?? 4), 0.8, 2.3)); heavySteps(a, dt, dist); if (r() < dt * 14) fx.dustAt(a.x, a.y, a.z, 2, 0.9, 2); tell(a, ds < 9, ds < 3, 0.3); look = 0.7; if (ds < -4) a.state = 'gone';
           } else if (a.state === 'bolt') { runAlong(a, p, dt, 0, a.line(a.s + 4), 1, clamp(p.speed + (p.s + a.hold - a.s) * 0.7, 8, a.pace)); play(a, 'run', clamp(a.v / (meta(a).runSpeed ?? 12), 0.6, 2.6)); heavySteps(a, dt, dist); if (a.s > a.end) a.state = 'idle'; look = 0.2; }
           else if (a.state === 'walk') {
             a.v += ((meta(a).walkSpeed ?? 1.4) * (a.away ? 1.9 : a.trek ?? 1) - a.v) * damp(1.5, dt); if (a.away) a.yaw = turnTo(a.yaw, a.away, damp(1.3, dt)); else a.yaw += (a.turn ?? 0) * dt; play(a, 'walk', a.away ? 1.9 : a.trek ?? 1);
@@ -383,7 +420,7 @@ export async function createHerd(biomeId, biome, plan, env, seed, { dinos, root,
         } else if (a.role === 'runner') {
           if (!a.on) continue;
           if (clear(a.side, a.s, a.once ? a.st : null) < 28) a.timer = Math.min(a.timer, -0.01); const leaving = a.timer < 0 || flying || a.s > drop - 24 || p.s > drop - 60, lane = lanes[a.side];
-          runAlong(a, p, dt, leaving ? a.ds - 42 : a.ds + Math.sin(t * 0.55 + a.ph) * 1.6, lane(a.s + 4) + a.side * (a.du + 0.4 * Math.sin(t * 0.7 + a.ph))); play(a, 'run', clamp(a.v / (meta(a).runSpeed ?? 12), 0.6, 2.6));
+          runAlong(a, p, dt, leaving ? a.ds - 42 : a.ds + a.room * 3 + Math.sin(t * 0.55 + a.ph) * 1.6, lane(a.s + 4) + a.side * (a.du + a.room * 2.6 + 0.4 * Math.sin(t * 0.7 + a.ph))); play(a, 'run', clamp(a.v / (meta(a).runSpeed ?? 12), 0.6, 2.6));
           if ((leaving && ds < -12) || a.s > drop - 6) { free(a); if (a.once) { a.role = 'stand'; a.state = 'gone'; } continue; }
           const dist = Math.hypot(a.x - eye.x, a.z - eye.z); heavySteps(a, dt, dist); look = a.info.heavy ? 0.3 : 0.6;
           if (dist < 22 && t - a.saidAt > 5 && r() < dt * 0.35) say(a, 0.6);
@@ -405,23 +442,23 @@ export async function createHerd(biomeId, biome, plan, env, seed, { dinos, root,
         } else if (a.role === 'escort') {
           if (a.state === 'gone') continue;
           if (!a.on || a.state === 'wait') { // joins from behind and above
-            if (a.once) { a.on = true; } else { if (!aloft || cue || pass || a.timer > 0 || p.s > L - 190 || !a.slot(p)) continue; if (!take(a)) continue; a.on = true; a.state = 'in'; a.placed = false; a.s = p.s < 12 ? p.s + a.ds : p.s - 9 - a.k; a.u = p.u + (p.s < 12 ? a.px * a.ds : a.sd * 9); a.hy = 2.4 + a.py * 8; a.y = p.y + a.hy; a.v = p.speed * 1.4; a.timer = R(11, 16); a.dive = R(1.5, 4); }
+            if (a.once) { a.on = true; } else { if (!aloft || soon(p) || a.timer > 0 || p.s > L - 190 || !a.slot(p)) continue; if (!take(a)) continue; a.on = true; a.state = 'in'; a.placed = false; a.s = p.s < 12 ? p.s + a.ds : p.s - 9 - a.k; a.u = p.u + (p.s < 12 ? a.px * a.ds : a.sd * 9); a.hy = 2.4 + a.py * 8; a.y = p.y + a.hy; a.v = p.speed * 1.4; a.timer = R(11, 16); a.dive = R(1.5, 4); }
           }
-          if (a.timer < 0 && a.timer > -dt * 2 && !a.once && !cue?.herd) { if (live < SLOT.length && p.s < L - 150) a.timer = 2.5; } const out = a.timer < 0 || !aloft || p.s > L - 150, row = nearRow(a.s), c = env.corridor(clamp(a.s, 0, L));
-          a.v += (p.speed + clamp((p.s + lerp(a.ds + (cue || pass ? (flying ? 4 : 10) : 0), 5, Math.min(1, a.cross * 2)) + Math.sin(t * 0.5 + a.ph) * 1.2 - a.s) * 1.1, -8, 12) + (out ? 10 : 0) - a.v) * damp(2.2, dt); a.s += a.v * dt;
+          if (a.timer < 0 && a.timer > -dt * 2 && !a.once) { if (live < SLOT.length && p.s < L - 150) a.timer = 2.5; } const out = a.timer < 0 || !aloft || p.s > L - 150, row = nearRow(a.s), c = env.corridor(clamp(a.s, 0, L)); a.b.leaves = out || (!flying && agents.some((b) => b.role === 'rex' && b.s > p.s && b.s - p.s < 45 + 3 * p.speed)); // no name card for one that makes room for the hunter in a moment
+          a.v += (p.speed + clamp((p.s + lerp(a.ds + a.room * (flying ? 3 : 8), 5, Math.min(1, a.cross * 2)) + Math.sin(t * 0.5 + a.ph) * 1.2 - a.s) * 1.1, -8, 12) + (out ? 10 : 0) - a.v) * damp(2.2, dt); a.s += a.v * dt;
           // Now and then one of the two in front swoops close to the rider, and across the view when nobody flies on the other side.
-          a.dive -= dt; if (a.dive < 0 && a.j < 2 && !a.cross && !cue && !pass && ds > 5 && !out && !agents.some((b) => b.role === 'escort' && b.on && b.cross) && quiet(p, 1.6)) { a.cross = 1; if (!agents.some((b) => b !== a && b.role === 'escort' && b.on && b.j === 1 - a.j)) { a.j = 1 - a.j; a.sd = -a.sd; [a.px, a.py, a.ds] = SLOT[a.j]; } a.dive = R(2.5, 4.5); } if (a.cross) a.cross = Math.max(0, a.cross - dt / 2.1); const roll = a.cross ? Math.sin(a.cross * Math.PI) * a.sd : 0;
-          const lim = c.half - 1, top = a.j === 2, at = Math.max(ds, 5.5), uT = row ? clamp(row.gap.u + (top ? 0 : a.sd * Math.min(Math.abs(a.px) * at, row.gap.w + 0.6) * 0.85), -lim, lim) : out ? a.sd * (c.half + 26) : clamp(p.u + a.px * at, -lim - 1, lim + 1);
-          a.u += clamp((uT - a.u) * (row ? 2 : 1.5), -11, 11) * dt * smooth(-6, 3, ds + (row ? 9 : 0));
-          const hy = out ? 24 : row ? (row.gap.y ?? p.y) + (STACK[row.act] ?? 0) * a.j - p.y : ds < 5 ? 3 : a.py * at + Math.sin(t * 0.9 + a.ph) * 0.5; a.hy += (hy - a.hy) * damp(row ? 2.2 : 1.1, dt); // through a gap they go one above the other
+          a.dive -= dt; if (a.dive < 0 && a.j < 2 && !a.cross && !cue && !pass && ds > 5 && !out && !agents.some((b) => b.role === 'escort' && b.on && b.cross) && quiet(p, 1.6)) { a.cross = 1; if (!agents.some((b) => b !== a && b.role === 'escort' && b.on && b.j === 1 - a.j)) { a.j = 1 - a.j; a.sd = -a.sd; [a.px, a.py, a.ds] = SLOT[a.j]; } a.dive = R(1.8, 3.8); } if (a.cross) a.cross = Math.max(0, a.cross - dt / 2.1); const roll = a.cross ? Math.sin(a.cross * Math.PI) * a.sd : 0;
+          const lim = c.half - 1, top = a.j === 2, at = Math.max(ds, 5.5), uT = row ? clamp(row.gap.u + (top ? 0 : a.sd * Math.min(Math.abs(a.px) * at, row.gap.w + 0.6) * 0.85), -lim, lim) : out ? a.sd * (c.half + 26) : clamp(p.u + a.px * at * (1 + 0.45 * a.room), -lim - 1, lim + 1);
+          a.u += clamp((uT - a.u) * (row ? 2 : 1.5 + 1.5 * a.room), -11, 11) * dt * smooth(-6, 3, ds + (row ? 9 : 0));
+          const hy = out ? 24 : row ? (row.gap.y ?? p.y) + (STACK[row.act] ?? 0) * a.j - p.y : ds < 5 ? 3 : a.py * at + (top ? 3 * a.room : 0) + Math.sin(t * 0.9 + a.ph) * 0.5; a.hy += (hy - a.hy) * damp(row ? 2.2 : 1.1, dt); // through a gap they go one above the other
           for (const b of agents) if (b !== a && b.on && b.role === 'escort') { // a wingspan apart as the rider sees them: compared are directions from the eye, not places in the air
             const da = Math.max(4, ds), db = Math.max(4, b.s - p.s), du = (a.u - p.u) / da - (b.u - p.u) / db, dy = (a.y - p.y) / da - (b.y - p.y) / db, d = Math.hypot(du, dy), w = 1 - d / (3.4 * (a.scale / da + b.scale / db)); if (w <= 0) continue;
             const push = w * Math.min(da, 12) * 3 * dt / Math.max(d, 0.02); if (!row) a.u += (du + (a.px - b.px) * 0.3) * push; if (!row || row.act === 'steer') a.hy += (a.py - b.py) * push * 0.4;
           }
-          let ny = p.y + a.hy; if (!flying) ny = Math.max(p.y + 3.2 + a.py * a.ds * 0.6, env.groundY(env.cx(a.s) + a.u, -a.s) + 3) + (cue || pass ? 4 : 0); else if (!out) ny = clamp(ny, c.minY + 0.8, c.maxY + 2);
+          let ny = p.y + a.hy; if (!flying) ny = Math.max(p.y + 3.2 + a.py * a.ds * 0.6, env.groundY(env.cx(a.s) + a.u, -a.s) + 3) + a.room * 4; else if (!out) ny = clamp(ny, c.minY + 0.8, c.maxY + 2);
           play(a, a.cross || Math.sin(t * 0.6 + a.ph) > 0.45 ? 'glide' : 'fly', 1.1); look = 0.4;
           glideTo(a, env.cx(a.s) + a.u, lerp(a.y, ny, damp(4, dt)), -a.s, dt, 0.5 * Math.sin(t * 1.3 + a.ph) + roll * 1.15);
-          if (a.timer < -4.5 || (out && ds > 150)) { free(a); a.state = a.once ? 'gone' : 'wait'; a.timer = cue || pass || t - passed < 4 ? 0 : biome.rest ?? 3; continue; }
+          if (a.timer < -4.5 || (out && ds > 150)) { free(a); a.state = a.once ? 'gone' : 'wait'; a.timer = biome.rest ?? 3; continue; }
           if (t - a.saidAt > 6 && r() < dt * 0.12) say(a, 0.5);
         } else if (a.role === 'soar') {
           if (ds < -40 || ds > 330) { if (a.on) free(a); continue; } if (!a.on) { if (!take(a)) continue; a.on = true; a.placed = false; }
@@ -443,18 +480,19 @@ export async function createHerd(biomeId, biome, plan, env, seed, { dinos, root,
           a.x += Math.sin(a.yaw) * a.v * dt; a.z += Math.cos(a.yaw) * a.v * dt; a.s = -a.z; a.y = env.waterY + a.depth; look = 0.8;
           if (r() < dt * 5) fx.drop(a.x + Math.sin(a.yaw) * 3 + R(-1, 1), env.waterY + 0.1, a.z + Math.cos(a.yaw) * 3, R(-1, 1), R(0.5, 2), R(-1, 1), 0.08);
         } else if (a.role === 'dash') {
-          if (!a.on) continue; const air = a.id === 'pteranodon', wet = a.state === 'breach', herd = a.of > 1; a.at += dt; wayAt(a, a.at, p, 0, O); const x = O.x, y = O.y, z = O.z, over = W[1]; a.s = O.s; a.u = O.u;
-          wayAt(a, a.at + 0.06, p, 0.06, O); const vx = (O.x - x) / 0.06, vz = Math.min((O.z - z) / 0.06, air ? 99 : -5), side = (O.u - a.u) / 0.06, fs = -vz, l = Math.hypot(fs, side); a.v = Math.hypot(vx, vz); a.x = x; a.z = z; a.yaw = Math.atan2(vx, vz);
+          if (!a.on) continue; const air = a.id === 'pteranodon', wet = a.state === 'breach', herd = a.of > 1; a.at += dt; wayAt(a, a.at, p, 0, O); let x = O.x, y = O.y, z = O.z, tilt = 0; const over = W[1]; a.s = O.s; a.u = O.u;
+          wayAt(a, a.at + 0.06, p, 0.06, O); const vx = (O.x - x) / 0.06, vz = Math.min((O.z - z) / 0.06, air ? 99 : -5), side = (O.u - a.u) / 0.06, fs = -vz, l = Math.hypot(fs, side); a.v = Math.hypot(vx, vz); a.yaw = turnTo(a.yaw, Math.atan2(vx, vz), damp(20, dt)); const rise = (O.y - y) / 0.06;
+          if (!wet) { berth(a, p, dt); O.u = a.u; if (air) { a.near = 1 - smooth(8, 16, Math.hypot(a.s - p.s, a.u - p.u, y - p.y - 0.55)); tilt = rolled(a.s - p.s, a.u - p.u, y, p); y = O.y + G[3] - G[4]; } a.s += G[0]; a.u = O.u + G[2] - G[1]; x = env.cx(a.s) + a.u; z = -a.s; if (!air) y = env.groundY(x, z); } a.x = x; a.z = z;
           const dist = Math.hypot(x - eye.x, z - eye.z), peak = smooth(a.peak - 0.5, a.peak - 0.1, a.at) * (1 - smooth(a.peak + 0.45, a.peak + 0.8, a.at));
           if (wet) {
             const k = smooth(0, 0.5, a.at) * (1 - smooth(1.2, 1.8, a.at)); a.y = y; a.yaw = Math.PI + a.side * 0.35; a.pitch = (a.info.heavy ? -0.75 : -1.05) * k; play(a, a.info.heavy ? 'idle' : 'swim', 1.6);
             for (let i = Math.floor(dt * (a.at < 1.1 ? 420 : 160) + r()); i > 0 && a.at > 0.2; i--) { const g = r() * 6.283, c = Math.cos(g), q = Math.sin(g), b = 1.6 * a.scale; fx.foam(x + c * b, env.waterY + 0.08, z + q * b, c * 3, q * 3, R(0.2, 0.5) * a.scale); if (r() < 0.7) fx.drop(x + c * b, env.waterY + 0.2, z + q * b, c * R(0.5, 4), R(3, 10), q * R(0.5, 4), R(0.08, 0.26)); }
             if (a.told < 1 && a.at > 0.35) fx.sound('splash', a.b.object, 1);
-          } else if (air) { a.y = y; const climb = Math.atan2((O.y - y) / 0.06, a.v); a.pitch += (clamp(-climb * 1.5, -0.9, 0.7) - a.pitch) * damp(9, dt); a.bank += (clamp(side * 0.07, -0.9, 0.9) - a.bank) * damp(9, dt); play(a, climb > 0.3 || (herd && a.i % 3 === 0) ? 'fly' : 'glide', 1.3 + a.odd * 0.4, 0.25); if (env.waterY != null && y - env.waterY < 7 && env.groundY(x, z) < env.waterY && r() < dt * 40) fx.drop(x + R(-2, 2), env.waterY + 0.1, z, vx * 0.2, R(1.5, 4), vz * 0.3, R(0.06, 0.14)); }
+          } else if (air) { a.y = y; const climb = Math.atan2(rise, a.v); a.pitch += (clamp(-climb * 1.5, -0.9, 0.7) - a.pitch) * damp(9, dt); a.bank += (clamp((side - p.vu * a.near) * 0.07 * (1 - a.near * 0.4) - tilt, -0.9, 0.9) - a.bank) * damp(9, dt); play(a, climb > 0.3 || (herd && a.i % 3 === 0) ? 'fly' : 'glide', 1.3 + a.odd * 0.4, 0.25); if (env.waterY != null && y - env.waterY < 7 && env.groundY(x, z) < env.waterY && r() < dt * 40) fx.drop(x + R(-2, 2), env.waterY + 0.1, z, vx * 0.2, R(1.5, 4), vz * 0.3, R(0.06, 0.14)); }
           else {
             a.gy += (y - a.gy) * damp(14, dt); a.y = a.gy; const leap = !a.info.heavy && a.state !== 'stream' && Math.abs(over) < 4.4; // small ones jump across at the height of the rider's eyes
-            if (herd && !a.info.heavy && !leap) a.y += Math.max(0, Math.sin(a.at * 9 + a.odd * 6.28)) * 0.7; if (leap) { a.y += 2 * (1 - (over / 4.4) ** 2); a.pitch += (clamp(side * over * 0.2 / a.v, -0.5, 0.5) - a.pitch) * damp(12, dt); } else if (!a.info.heavy) a.pitch *= Math.exp(-10 * dt);
-            if (Math.abs(over) < 6 && Math.abs(W[0] - 1) < 6) { const d = Math.sign(over), far = d * a.u - Math.max(a.wall, env.corridor(p.s).half - 1.5) - 0.6; if (far > 0) keepOff(a, p, d * over + far, d); } // an animal beside the rider is a wall where there is no room for it further out
+            if (herd && !a.info.heavy && !leap) a.y += Math.max(0, Math.sin(a.at * 9 + a.odd * 6.28)) * 0.7 * (a.state === 'stream' ? 1 : smooth(4.4, 6, Math.abs(over))); if (leap) { a.y += 2 * (1 - (over / 4.4) ** 2); a.pitch += (clamp(side * over * 0.2 / a.v, -0.5, 0.5) - a.pitch) * damp(12, dt); } else if (!a.info.heavy) a.pitch *= Math.exp(-10 * dt);
+            if (Math.abs(over) < 6 && Math.abs(W[0] - 1) < 6) { const d = Math.sign(a.u - p.u), far = d * a.u - Math.max(a.wall, env.corridor(p.s).half - 1.5) - 0.6; if (far > 0) keepOff(a, p, d * (a.u - p.u) + far, dt, d); } // an animal beside the rider is a wall where there is no room for it further out
             play(a, 'run', (leap ? 0.7 : clamp(a.v / (meta(a).runSpeed ?? 12), 0.8, 2.4)) * (herd ? 0.94 + a.odd * 0.12 : 1)); heavySteps(a, dt, dist, herd ? 2 / a.of : 1); if (herd && !a.info.heavy && (a.stepT -= dt) < 0) { a.stepT = 0.22 + a.odd * 0.1; fx.sound('footstep', a.b.object, 0.35, { rate: 1.5 }); }
             if (!leap && r() < dt * (herd ? 12 : 24)) fx.dustAt(x - Math.sin(a.yaw) * a.info.len * 0.2, a.y, z - Math.cos(a.yaw) * a.info.len * 0.2, 2, a.info.heavy ? 1.1 : 0.5, 2.2);
           }

@@ -90,7 +90,7 @@ export async function startGame(mods, { canvas, uiRoot, video, fatal }) {
     st.obstacles = await buildObstacles(st.plan, st.env, st.id, { flora, dinos, root, slice, leg: st.leg });
     st.pickups = createPickups(st.plan, st.env, root, mods.LATE ?? 0); await slice();
     st.herd = await createHerd(st.id, biome, st.plan, st.env, seed, { dinos, root, fx, flora, placed: st.leg._?.placed, slice }); await slice();
-    st.cast = [...st.herd.bodies.map((b) => ({ id: b.id, object: b.object, len: LENGTH[b.id], waterY: st.env.waterY })), ...st.obstacles.flatMap((x) => x.o.items.filter((i) => i.d).map((i) => ({ id: i.d.id ?? st.env.crosser, object: i.d.object, group: x.group, len: LENGTH[i.d.id] ?? 9, waterY: st.env.waterY })))];
+    st.cast = [...st.herd.bodies.map((b) => ({ id: b.id, body: b, object: b.object, len: LENGTH[b.id], waterY: st.env.waterY })), ...st.obstacles.flatMap((x) => x.o.items.filter((i) => i.d).map((i) => ({ id: i.d.id ?? st.env.crosser, object: i.d.object, group: x.group, len: LENGTH[i.d.id] ?? 9, waterY: st.env.waterY })))];
     await warm(root);
     st.row = 0; st.from = 0;
   }
@@ -145,7 +145,7 @@ export async function startGame(mods, { canvas, uiRoot, video, fatal }) {
     const st = stage; sight.look(list).then((seen) => {
       for (const v of seen) v.mark = Math.sqrt(v.height * v.width) * v.clear * (1 - 0.45 * Math.abs(v.x)) * (v.id === 'pteranodon' ? 0.3 : 1); // pterosaurs fly along and can wait, the others are passed
       // Only species without a name yet compete: the pterosaurs that fly along would otherwise keep the first place for good.
-      const best = seen.filter((v) => !run?.species.includes(v.id) && v.height >= (v.id === 'pteranodon' ? 0.16 : 0.12) && v.clear > 0.42 && v.inside > 0.6 && Math.abs(v.x) < 0.7).sort((a, b) => b.mark - a.mark)[0];
+      const best = seen.filter((v) => !run?.species.includes(v.id) && v.height >= (v.id === 'pteranodon' ? 0.16 : 0.12) && v.clear > 0.42 && v.inside > 0.6 && Math.abs(v.x) < 0.7 && !v.of.body?.leaves).sort((a, b) => b.mark - a.mark)[0];
       if (best && stays(best.of) > 1.2 && st === stage && state === 'ride' && !prompt && cardFor <= 0 && !st.herd.passing) onSpecies(best.id, best.of, Math.min(CARD, room - 0.1));
     }, () => {});
   }
@@ -212,8 +212,8 @@ export async function startGame(mods, { canvas, uiRoot, video, fatal }) {
       // After a bump: what would have helped. On long clear stretches: arms out to glide, twice a leg.
       missed -= dt; hintT -= dt; hintIn -= dt; if (inp.glide) hintT = Math.min(hintT, 0.4);
       if (state === 'ride' && !due && missed <= 0 && hintT <= 0 && hintIn < 0 && hints < 2 && p.mode === 'fly' && p.air > 1.5 && tt > 4.6 && cardFor <= 0 && !stage.herd.passing && clock - tempted > 1 && !inp.glide) { hintT = 2.4; hintIn = 14; hints++; }
-      let show = due; if (!due && state === 'ride') { if (missed > 0 && !run.over && cardFor <= 0) { show = missedSign; note = NEXT_TIME[show]; } else if (hintT > 0) show = 'glide'; }
-      if (note !== shownNote) { shownNote = note; prompt = null; } setPrompt(show, note, due === 'jump' || due === 'duck' ? tt - 0.35 : 0);
+      let show = due; if (!due && state === 'ride') { if (missed > 0 && !run.over && cardFor <= 0 && !stage.herd.pass) { show = missedSign; note = NEXT_TIME[show]; } else if (hintT > 0) show = 'glide'; }
+      if (note !== shownNote) { shownNote = note; prompt = undefined; } setPrompt(show, note, due === 'jump' || due === 'duck' ? tt - 0.35 : 0);
     }
     for (const it of stage.obstacles) { const d = it.o.s - p.s, v = d > -14 && d < 330; it.group.visible = v; if (v) it.update?.(p, dt, fx, camera); }
     stage.pickups.update(p, dt, clock, fx, play && state !== 'transition' ? onPickup : () => {});

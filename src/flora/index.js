@@ -16,7 +16,7 @@ const LOD = {
   tree_jungle_a: T([36, 96], .55, { moss: .8 }), tree_jungle_b: T([33, 86], .5, { moss: .8 }), banyan: T([40, 100], .3, { moss: .7 }), conifer: T([38, 96], .5, { moss: .25 }),
   banyan_arch: T([34, 100], .22, { moss: .85, gap: .6 }), aerial: T([22, 90], .2, { flutter: .1, sh: 40, moss: .3 }), snake_root: S([16], 90, { moss: .6, sh: 0 }),
   acacia: T([32, 90], .22), snag: T([34, 95], .05, { moss: -1, sh: 60 }), snag_b: T([34, 95], .04, { moss: -1, sh: 60 }), palm: T([32, 80], .6, { flutter: .09 }), tree_fern: T([24, 62], .22, { sh: 36, flutter: .07, moss: .3 }), cycad: T([18, 50], .03, { imp: 96, sh: 34, flutter: .04 }),
-  vine: T([26, 75], 0, { imp: 96, end: 260, flutter: .06, sh: 50 }),
+  vine: T([26, 75], 0, { imp: 96, end: 260, flutter: .06, sh: 50, wall: .3 }), // wall: scattered vines hang on rock, their depth is pressed to this share
   fern: U([13, 36], 150, .05), broadleaf: U([13, 36], 150, .06), shrub: U([14, 40], 170, .06), shrub_dry: U([14, 40], 170, .05),
   grass: { ...U([18], 70, .09), imp: 0, sh: 0 }, grass_dry: { ...U([20], 100, .14), imp: 0, sh: 0 },
   rock_a: S([22, 65], 420, { moss: .95 }), rock_b: S([22, 65], 420, { moss: .95 }), rock_c: S([20, 60], 380, { moss: .9 }), rock_d: S([20, 60], 380, { moss: .9 }),
@@ -73,6 +73,10 @@ export async function loadFlora(renderer, onProgress = () => {}) {
     g.setAttribute('normal', new THREE.BufferAttribute(new Int8Array(buf, l.nor, l.n * 4), 4, true));
     g.setAttribute('aCol', new THREE.BufferAttribute(new Uint8Array(buf, l.col, l.n * 4), 4, true));
     g.setIndex(new THREE.BufferAttribute(new Uint16Array(buf, l.idx, l.i), 1));
+    if (cfg.wall) { // +z faces away from the rock: the leaves are lit like the rock behind them, not by where each strand points
+      const p = g.attributes.position.clone(), q = g.attributes.normal.clone(); g.setAttribute('position', p); g.setAttribute('normal', q);
+      for (let v = 0; v < l.n; v++) { const x = q.getX(v) * .5, y = q.getY(v), s = 1 / Math.hypot(x, y, 1); p.setZ(v, p.getZ(v) * cfg.wall); q.setXYZ(v, x * s, y * s, s); }
+    }
     // constants per draw, stored as attributes with a huge divisor so that all kinds can share one material
     g.setAttribute('aBand', new THREE.InstancedBufferAttribute(new Float32Array(band(cfg, i, i === k.lods.length - 1)), 4, false, 1e6));
     g.setAttribute('aKind', new THREE.InstancedBufferAttribute(new Float32Array([1 / k.height, cfg.sway, cfg.flutter, cfg.moss]), 4, false, 1e6));
@@ -92,7 +96,7 @@ export async function loadFlora(renderer, onProgress = () => {}) {
     for (let k = 0; k < i.length; k += 3) { const a = i[k], q = Math.sin(h(p[a * 3]) * 127.1 + h(p[a * 3 + 2]) * 311.7) * 43758.5453; if (l[a * 4 + 3] < meta.leaf0 || q - Math.floor(q) > share) keep.push(i[k], i[k + 1], i[k + 2]); }
     const s = solid(g); s.setIndex(new THREE.BufferAttribute(new Uint16Array(keep), 1)); return s;
   };
-  for (const id of ids) { const g = kinds[id].geo; kinds[id].solid = solid(g[0]); const far = g[Math.min(1, g.length - 1)]; kinds[id].shadow = LOD[id].gap ? holes(far, LOD[id].gap) : solid(far); }
+  for (const id of ids) { const g = kinds[id].geo; kinds[id].solid = solid(LOD[id].wall ? geometry(bin, meta.kinds[id].lods[0], meta.kinds[id], { ...LOD[id], wall: 0 }, 0) : g[0]); const far = g[Math.min(1, g.length - 1)]; kinds[id].shadow = LOD[id].gap ? holes(far, LOD[id].gap) : solid(far); }
 
   function instanced(geo, mat, cap, group, extra) {
     const m = new THREE.InstancedMesh(geo, mat, cap);
@@ -190,7 +194,7 @@ export async function loadFlora(renderer, onProgress = () => {}) {
   const flora = {
     kinds, scatter,
     materials: [material, single, impMaterial], // for whoever patches lighting or fog
-    setStone(c) { shared.uStone.value.set(...(c ?? [0, 0, 0]), c ? 1 : 0); }, // scanned rocks take the colour of the local stone, linear rgb
+    setStone(c, wood) { shared.uStone.value.set(...(c ?? [0, 0, 0]), c ? 1 : 0); shared.uWood.value.set(...(wood ?? [0, 0, 0]), wood ? 1 : 0); }, // scanned rocks take the colour of the local stone, dead wood that of sun-bleached trunks, linear rgb
     lodScale: 1, // < 1 pulls every LOD switch closer (adaptive quality)
     update(dt, camera, wind) { // wind: { x, z } in m/s, optional
       shared.uTime.value = (shared.uTime.value + dt) % 3600;

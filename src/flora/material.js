@@ -4,7 +4,7 @@ import * as THREE from 'three';
 export const shared = {
   uTexA: { value: null }, uTexB: { value: null }, uImpA: { value: null }, uImpB: { value: null },
   uTime: { value: 0 }, uWind: { value: new THREE.Vector2(.3, .2) }, uEye: { value: new THREE.Vector3() }, uLod: { value: 1 }, uLeaf0: { value: 0 },
-  uImpBox: { value: [] }, uImpUv: { value: [] }, uImpBand: { value: [] }, uChar: { value: 0 }, uStone: { value: new THREE.Vector4() },
+  uImpBox: { value: [] }, uImpUv: { value: [] }, uImpBand: { value: [] }, uChar: { value: 0 }, uStone: { value: new THREE.Vector4() }, uWood: { value: new THREE.Vector4() },
 };
 const KMAX = 20, AZ = 8, EL = [0, 32, 66];
 
@@ -36,7 +36,7 @@ vec3 transformed = position;
 `;
 const FRAG_PARS = /* glsl */`
 precision highp sampler2DArray;
-uniform sampler2DArray uTexA, uTexB; uniform float uLeaf0; uniform vec4 uStone; // mean colour of the local rock, w = on
+uniform sampler2DArray uTexA, uTexB; uniform float uLeaf0; uniform vec4 uStone, uWood; // mean colour of the local rock and of dead wood, w = on
 varying vec2 vUvF; varying vec4 vCol; varying vec2 vFade; varying vec3 vObj; varying float vMoss, vFar;
 float gLay, gLeaf, gThin;
 void floraFade(float id) { // LOD change: whole leaves appear and vanish one by one (id 0..1), bark dithers per pixel
@@ -88,7 +88,8 @@ export function floraMaterial(leaf0) {
     ['#include <map_fragment>', /* glsl */`
       gLay = floor(vCol.w * 255. + .5); gLeaf = step(uLeaf0, gLay); gThin = 1. - .65 * vFar; floraFade(gLeaf > 0. ? fract(vCol.y * 157.7 + vObj.x) : -1.);
       vec4 fA = texture(uTexA, vec3(vUvF, gLay)); vec2 fN = texture(uTexB, vec3(vUvF, gLay)).xy * 2. - 1.; float stone = uStone.w * (step(2.5, gLay) * step(gLay, 5.5) + step(9.5, gLay) * step(gLay, 10.5)); // scanned rocks: layers boulder, moss1, moss2, dry
-      if (stone > 0.) { float g = dot(fA.rgb, vec3(.33)) / max(dot(textureLod(uTexA, vec3(.5, .5, gLay), 10.).rgb, vec3(.33)), .01); fA.rgb = uStone.rgb * clamp(.35 + .65 * g, .3, 1.9); } // the scan gives the detail, the biome the colour
+      vec3 tone = uStone.rgb; if (gLay > 5.5 && gLay < 8.5) { stone = uWood.w; tone = uWood.rgb; } // logs and stumps
+      if (stone > 0.) { float g = dot(fA.rgb, vec3(.33)) / max(dot(textureLod(uTexA, vec3(.5, .5, gLay), 10.).rgb, vec3(.33)), .01); fA.rgb = tone * clamp(.35 + .65 * g, .3, 1.9); } // the scan gives the detail, the biome the colour
       diffuseColor = vec4(gLeaf > 0. ? leafTint(fA.rgb, vCol.y, vObj.xy) : fA.rgb * (.86 + .28 * vObj.y), 1.);
       if (gLeaf > 0.) { diffuseColor.a = leafAlpha(fA.a, vUvF); if (gLay < uLeaf0 + 2.) diffuseColor.a *= smoothstep(.02, .26, abs(dot(normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition))), normalize(vViewPosition)))); } // cluster cards vanish when seen edge-on`],
     ['#include <roughnessmap_fragment>', 'float roughnessFactor = gLeaf > 0. ? .66 : max(fA.a, .35);'],

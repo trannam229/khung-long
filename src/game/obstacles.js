@@ -16,7 +16,7 @@ const ridge = (x, y, z, o = 4) => { let a = 0.5, f = 1, v = 0; for (let i = 0; i
 // Rock look per biome: scan, tint, moss amount on upward faces, metres per texture tile.
 const ROCK = {
   jungle_river: ['mossy_rock', '#a9aa98', 0.85, 5], banyan: ['mossy_rock', '#9c9c8a', 0.9, 4], karst_lagoon: ['rock_face', '#cfc9b8', 0.6, 7],
-  red_canyon: ['cliff_side', '#d9875c', 0, 8], savanna: ['rock_face', '#fff0d2', 0, 6], cliff_caves: ['rock_face', '#bdb8aa', 0.5, 7],
+  red_canyon: ['cliff_side', new THREE.Color(1.3, 1.6, 2.4), 0, 8], savanna: ['rock_face', '#fff0d2', 0, 6], cliff_caves: ['rock_face', '#bdb8aa', 0.5, 7],
   cloud_valley: ['mossy_rock', '#aeb0a4', 0.8, 6], volcano: ['cliff_side', '#4d4644', 0, 6],
 };
 
@@ -68,12 +68,12 @@ diffuseColor.rgb = mix(diffuseColor.rgb, texture2D(tMoss, tpY * 1.7).rgb * vec3(
 }
 export const rockMaterial = (biome) => triplanar(...ROCK[biome]);
 // The rider always comes from the shaded side of the wood: pale bark with deep furrows along the grain, or it is a black slab.
-const woodMaterial = () => triplanar('palm_bark', new THREE.Color(3, 2.55, 2.05), 0.35, 1.5, { key: 'wood', patch: (s) => {
+const woodMaterial = () => triplanar('palm_bark', new THREE.Color(2.5, 2.3, 2.05), 0.6, 1.5, { key: 'wood', patch: (s) => {
   s.fragmentShader = s.fragmentShader.replace('void main() {', `float wdH(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5); }
 float wdN(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(wdH(i), wdH(i + vec2(1, 0)), f.x), mix(wdH(i + vec2(0, 1)), wdH(i + vec2(1, 1)), f.x), f.y); }
-void main() {`).replace('float roughnessFactor =', `{ vec2 q = vec2(vTp.x + vTp.z * .6, vTp.y + vTp.z * .5); q.y += .22 * wdN(q * vec2(1.1, .7)); // plates between furrows that open, close and branch
-  float f = min(abs(wdN(q * vec2(1.7, 17.)) - .5), abs(wdN(q * vec2(3.1, 29.) + 9.) - .5) + .06), g = wdN(q * vec2(9., 60.));
-  diffuseColor.rgb *= mix(mix(.28, 1.2, smoothstep(.0, .17, f)) * (.75 + .5 * g), 1., tpMoss); }
+void main() {`).replace('float roughnessFactor =', `{ vec2 q = vec2(vTp.x + vTp.z * .6, vTp.y + vTp.z * .5); q += vec2(.12, .05) * (vec2(wdN(q * vec2(4., 9.)), wdN(q * vec2(3., 8.) + 7.)) - .5) * 2.; float k = wdN(q * vec2(.9, 2.3) + 3.); q *= vec2(3.6, 21.); // plates longer along the trunk, cracks between them
+  vec2 c = floor(q), w = fract(q); float a = 9., b = 9., id = 0.; for (int i = -1; i < 2; i++) for (int j = -1; j < 2; j++) { vec2 o = vec2(i, j), h = c + o; float l = length(o + .5 + .4 * (vec2(wdH(h), wdH(h + 5.3)) * 2. - 1.) - w); if (l < a) { b = a; a = l; id = wdH(h + 9.1); } else b = min(b, l); }
+  float g = wdN(q * vec2(6., 5.)); diffuseColor.rgb *= mix(mix(.34, 1.15, smoothstep(-.02, .2 + .3 * k, b - a + .3 * (g - .5))) * (.72 + .22 * id + .4 * g), 1., tpMoss); }
 float roughnessFactor =`);
 } });
 
@@ -190,6 +190,8 @@ export async function buildObstacles(plan, env, biomeId, { flora, dinos, root, s
     const item = { o, group: g, update: null }, gy = env.groundY(env.cx(o.s), -o.s), ground = (u, ds) => env.groundY(env.cx(o.s + ds) + u, -o.s - ds);
     const at = (m, u, y, ds) => { m.position.set(u + env.cx(o.s + ds) - env.cx(o.s), y, -ds); g.add(m); return m; };
     const tops = []; // [kind, u, y, ds, scale]
+    const tufts = (m, n, u, ds, s0, s1) => { const p = m.geometry.attributes.position, q = m.geometry.attributes.normal, up = []; let hi = -1e9; for (let i = 0; i < p.count; i++) hi = Math.max(hi, p.getY(i)); for (let i = 0; i < p.count; i++) if (q.getY(i) > 0.5 && p.getY(i) > hi - 4) up.push(i); // on the drawn rock, so none floats beside it
+      for (let i = 0; i < n && up.length; i++) { const j = up[Math.floor(r() * up.length)], sc = R(s0, s1); tops.push([['shrub', 'fern', 'broadleaf'][i % 3], u + p.getX(j), m.position.y + p.getY(j) - 0.3 * sc, ds - p.getZ(j), sc]); } };
     const wood = (y0, it, sink) => { // logs laid end to end across the way
       let x = -it.w / 2; const kinds = ['log_a', 'log_b'];
       while (x < it.w / 2) { const m = prop(flora, kinds[Math.floor(r() * 2)], true), k = (it.h + sink) / m.userData.size.y, len = m.userData.size.x * k; m.scale.setScalar(k); m.rotation.y = R(-0.09, 0.09) + (r() < 0.5 ? Math.PI : 0); at(m, x + len / 2, Math.min(ground(clamp(x + len / 2, -5, 5), 0), y0 + 0.4) - sink, R(-0.25, 0.25)); x += len * 0.86; }
@@ -294,10 +296,10 @@ export async function buildObstacles(plan, env, biomeId, { flora, dinos, root, s
       }
       case 'rock_pillar': for (const it of o.items) {
         const foot = Math.min(ground(clamp(it.u, -20, 20), it.ds), env.waterY ?? 1e9) - 2.5, h = it.y1 - foot;
-        at(mesh(withMat(pillarGeometry(it.r * 0.92, h, o.seed + Math.round(it.u * 10), tower)), rock), it.u, foot, it.ds);
-        if (green) for (let i = 0; i < 9; i++) { const a = r() * 6.3, d = Math.sqrt(r()) * it.r * 0.75; tops.push([['shrub', 'fern', 'shrub', 'broadleaf'][Math.floor(r() * 4)], it.u + Math.cos(a) * d, it.y1 - 0.4 - d * d / it.r * 0.7, it.ds + Math.sin(a) * d, R(0.5, 0.95)]); }
+        const m = at(mesh(withMat(pillarGeometry(it.r * 0.92, h, o.seed + Math.round(it.u * 10), tower)), rock), it.u, foot, it.ds);
+        if (green) tufts(m, 9, it.u, it.ds, 0.5, 0.95);
       } break;
-      case 'arch': { const it = o.items[0], foot = Math.min(ground(clamp(it.u, -20, 20), 0), env.waterY ?? 1e9) - 3; g.add(mesh(withMat(archGeometry(it, it.u, foot, 4.4, o.seed)), rock)); if (green) for (let i = 0; i < 12; i++) tops.push([['shrub', 'fern', 'broadleaf'][i % 3], it.u + R(-0.8, 0.8) * it.w, it.y1 + it.top * 0.95, R(-1, 1), R(0.7, 1.3)]); break; }
+      case 'arch': { const it = o.items[0], foot = Math.min(ground(clamp(it.u, -20, 20), 0), env.waterY ?? 1e9) - 3; const m = mesh(withMat(archGeometry(it, it.u, foot, 4.4, o.seed)), rock); g.add(m); if (green) tufts(m, 12, 0, 0, 0.7, 1.3); break; }
       case 'stalactite': {
         const c = env.corridor(o.s), W = c.half + 5, foot = Math.min(gy, env.waterY ?? 1e9) - 3;
         g.add(mesh(withMat(archGeometry({ w: W, y1: o.roof - 0.2, top: 4, leg: 5 }, 0, foot, 7, o.seed)), rock));
