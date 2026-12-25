@@ -88,7 +88,7 @@ ui.fork(left, right, lean)  // two biome cards, lean -1..1 fills the chosen side
 ui.camera(video, input, landmarks) // small mirrored preview with skeleton
 ui.toast(text)
 ```
-UI actions are emitted on the bus as `ui:start {mode, control:'camera'|'keyboard', seated, start: biomeId}`, `ui:pause`, `ui:resume`, `ui:quit`, `ui:again`, `ui:volume {v}`, `ui:recalibrate`. Readable from 2-3 m away, usable by keyboard, `prefers-reduced-motion` honoured, WCAG AA contrast.
+UI actions are emitted on the bus as `ui:start {mode: 'explore'|'endless'|'challenge', control:'camera'|'keyboard', seated, start: biomeId}`, `ui:pause`, `ui:resume`, `ui:quit`, `ui:again`, `ui:volume {v}`, `ui:recalibrate`. Readable from 2-3 m away, usable by keyboard, `prefers-reduced-motion` honoured, WCAG AA contrast.
 
 ### audio: `src/audio/**`, `public/audio/**`, `dev/audio.html`
 Made with the `earshot` skill. `createAudio() -> audio`; `audio.unlock()`, `audio.setBiome(id)`, `audio.update(dt, { speed, airborne, altitude, wingPhase, nearWater })`, `audio.play(name, { pan, gain, rate })`, `audio.setVolume(v)`. Names: `flap`, `footstep`, `jump`, `land`, `hit`, `amber`, `ring`, `discover`, `roar_big`, `roar_small`, `bellow`, `screech`, `splash`, `rockfall`, `ui_move`, `ui_ok`, `fork`, `win`.
@@ -97,7 +97,7 @@ Made with the `earshot` skill. `createAudio() -> audio`; `audio.unlock()`, `audi
 `game:hit {kind}`, `game:amber {n}`, `game:ring`, `game:jump`, `game:land`, `game:flap`, `game:species {id, first}`, `game:leg {id}`, `game:fork {left,right}`, `game:results {...}`, `ui:*` above.
 
 ## Route graph
-A ride has 4 legs (`LEGS`): the region picked in the menu, then three forks, then the nest. Each fork offers two random regions the ride has not been to (`rules.forkChoices`). Leaning at the fork chooses. Map and album fill in as the player explores.
+A ride has 4 legs (`LEGS`): the region picked in the menu, then three forks, then the nest. Each fork offers two random regions the ride has not been to (`rules.forkChoices`). Mode `endless` has no nest: forks go on for ever, never back to one of the last four regions. Leaning at the fork chooses. Map and album fill in as the player explores.
 
 ## Stages (added after the first integrated run)
 Finding: in the real game dinosaurs were mostly invisible: hidden behind trees or 60+ m away, while the name card still appeared. Dinosaurs are the point of the game. Rule: at any moment of a leg outside the mist, at least one dinosaur is clearly readable on screen, and every ~8 s one fills at least a quarter of the screen height.

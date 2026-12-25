@@ -31,7 +31,7 @@ npm run preview   # chạy thử dist/ tại http://localhost:5181
 
 Ở màn hình đầu, chọn vùng muốn xuất phát trong 8 vùng (mặc định là Sông Rừng Rậm). Mỗi chuyến đi qua 4 vùng: cuối mỗi vùng là một ngã rẽ, hai bên là hai vùng ngẫu nhiên chưa đi qua trong chuyến, nghiêng người để chọn một. Mở thẳng một vùng bằng link: thêm `?biome=volcano`.
 
-Hai kiểu chơi: **Phiêu lưu ngắm cảnh** (không sợ va chạm, hợp với trẻ nhỏ; sao dành cho việc về tới tổ, gặp từ 4 loài, nhặt từ 90 hổ phách) và **Thử thách** (ba mạng, tính điểm và sao).
+Ba kiểu chơi: **Phiêu lưu** (bốn vùng đất, không sợ va chạm, hợp với trẻ nhỏ; sao dành cho việc về tới tổ, gặp từ 4 loài, nhặt từ 90 hổ phách), **Bất tận** (bay mãi qua các ngã rẽ, không bao giờ chết; bấm Tạm dừng rồi Kết thúc chuyến bay để xem kết quả) và **Thử thách** (ba mạng, tính điểm và sao).
 
 ## Đặt camera
 

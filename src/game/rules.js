@@ -1,5 +1,5 @@
 // Score, lives, stars, save file. Pure: storage is passed in.
-import { BIOMES } from '../biomes.js';
+import { BIOMES, LEGS } from '../biomes.js';
 export const START_LIVES = 3;
 const KEY = 'cuoi-khung-long';
 
@@ -14,8 +14,10 @@ export const endLeg = (r, id, length) => { r.route.push(id); r.distance += lengt
 // Three goals, one star each: [text, reached]. Exploring rewards looking around; bumps cost nothing there.
 export const goals = (r) => [['Về tới tổ', r.finished], r.mode === 'challenge' ? ['Va chạm nhiều nhất một lần', r.finished && r.hits <= 1] : ['Gặp từ 4 loài', r.species.length >= 4], ['Nhặt từ 90 hổ phách', r.amber >= 90]];
 export const stars = (r) => goals(r).filter((g) => g[1]).length;
-// The two regions a fork offers, left and right: any two the ride has not been to.
-export function forkChoices(been, r = Math.random) { const ids = Object.keys(BIOMES).filter((id) => !been.includes(id)), take = () => ids.splice((r() * ids.length) | 0, 1)[0]; return [take(), take()]; }
+// 'explore' and 'endless' cannot be lost; an endless ride also never reaches the nest.
+export const MODES = ['explore', 'endless', 'challenge'];
+// The two regions a fork offers, left and right: any two not among the last regions of the ride.
+export function forkChoices(been, r = Math.random) { const last = been.slice(-LEGS), ids = Object.keys(BIOMES).filter((id) => !last.includes(id)), take = () => ids.splice((r() * ids.length) | 0, 1)[0]; return [take(), take()]; }
 
 const blank = () => ({ v: 1, best: 0, runs: 0, amber: 0, biomes: {}, species: {}, routes: {} });
 export function loadSave(ls) {

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { LEGS, BIOMES, START } from '../src/biomes.js';
 import { createPlayer, place, step, collide, hit, overlaps, clamp, rng, RUN_SPEED, FLY_MIN, FLY_MAX, GRACE } from '../src/game/physics.js';
 import { planLeg, createBot, nextRow, signFor, FORK_FROM, passFree, passMoments, passOrder, PASS } from '../src/game/plan.js';
-import { newRun, addSpecies, addPickup, addNear, addHit, endLeg, loadSave, mergeRun, keep, stars, forkChoices, START_LIVES } from '../src/game/rules.js';
+import { MODES, newRun, addSpecies, addPickup, addNear, addHit, endLeg, loadSave, mergeRun, keep, stars, forkChoices, START_LIVES } from '../src/game/rules.js';
 
 import { blockers, makeLane, seats } from '../src/game/lane.js';
 import { makeLayout } from '../src/world/layout.js';
@@ -155,4 +155,12 @@ test('every fork offers two different regions the ride has not been to, and any 
   for (const start in BIOMES) for (let n = 0; n < 60; n++) { const been = [start]; while (been.length < LEGS) { const two = forkChoices(been); assert.equal(new Set([...two, ...been]).size, been.length + 2); for (const id of two) assert.ok(BIOMES[id]), seen.add(start + id); been.push(two[n & 1]); } }
   assert.equal(seen.size, 56);
   assert.deepEqual(forkChoices([START], () => 0.999), Object.keys(BIOMES).slice(-2).reverse());
+});
+
+test('an endless ride cannot be lost and its forks never run dry', () => {
+  assert.deepEqual(MODES.filter((m) => { const r = newRun(m); for (let i = 0; i < 99; i++) addHit(r); return r.over; }), ['challenge']);
+  const r = newRun('endless'), seen = new Set(); endLeg(r, START, 1000);
+  for (let i = 0; i < 400; i++) { const two = forkChoices(r.route); assert.ok(two[0] && two[1] && two[0] !== two[1]); for (const id of two) assert.ok(!r.route.slice(-LEGS).includes(id)); seen.add(two[i & 1]); endLeg(r, two[i & 1], 1000); }
+  assert.equal(seen.size, 8);
+  const ls = { getItem: () => null, setItem() {} }, save = loadSave(ls); mergeRun(save, r, ls); assert.deepEqual(save.routes, {}); assert.equal(save.runs, 1);
 });

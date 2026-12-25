@@ -83,7 +83,7 @@ export async function startGame(mods, { canvas, uiRoot, video, fatal }) {
     return { length: leg.length, sections: biome.sections, waterY: leg.waterY, solids: leg.solids ?? leg.layout?.solids ?? [], stages: leg.stages ?? leg._?.L?.stages ?? [], cruise: biome.cruise, meadow: leg.meadow ?? leg._?.L?.meadow, crosser: 'parasaurolophus', cx: (s) => leg.cx(s), groundY: (x, z) => leg.groundY(x, z), corridor: (s) => leg.corridor(clamp(s, 0, leg.length), ring[i = (i + 1) & 63]) };
   }
   async function populate(st, seed) {
-    const biome = BIOMES[st.id], explore = mode === 'explore', root = new THREE.Group();
+    const biome = BIOMES[st.id], explore = mode !== 'challenge', root = new THREE.Group();
     let t0 = performance.now(); const slice = async () => { if (performance.now() - t0 > 7) { await idle(); t0 = performance.now(); } };
     st.root = root; root.visible = false; scene.add(root);
     st.plan = planLeg(st.id, biome, seed, st.env, { explore });
@@ -194,20 +194,20 @@ export async function startGame(mods, { canvas, uiRoot, video, fatal }) {
     readInput(dt, row, autopilot);
     if (row) { aim.u = row.gap.u; aim.y = row.gap.y; aim.w = row.gap.w; aim.h = row.gap.h; aim.over = row.gap.over; aim.ds = row.s - p.s; }
     if (chosen) { aim.u = chosen.dir * env.corridor(p.s).half * 0.6; aim.y = null; aim.w = 1; aim.ds = 12; }
-    const assist = mode === 'explore' ? 1 : 0.5, n = dt > 0.02 ? 2 : 1;
+    const assist = mode !== 'challenge' ? 1 : 0.5, n = dt > 0.02 ? 2 : 1;
     for (let i = 0; i < n; i++) { step(p, inp, env, dt / n, row || chosen ? aim : null, assist, onPlayer); inp.jump = inp.flap = false; }
     if (p.s > env.length - 6) p.s = env.length - 6;
 
     if (play && state !== 'transition') {
       const r = collide(p, plan.obstacles, dt);
       if (r === 'hit') {
-        const soft = mode === 'explore', sign = row?.prompt ?? (row && row.gap.u < p.u ? 'left' : 'right');
+        const soft = mode !== 'challenge', sign = row?.prompt ?? (row && row.gap.u < p.u ? 'left' : 'right');
         hit(p, soft); rules.addHit(run); hurt = soft ? 0 : 1; rig.shake(soft ? 0.4 : 0.85); rig.kick(soft ? 1.8 : 3); sound('hit', null, soft ? 0.5 : 1); emit('game:hit', { kind: p.hitKind }); fx.dustAt(wx(), p.y + 1, -p.s - 1.5, 12, 0.8, 3);
         missed = 1.9; missedSign = sign; setPrompt(null);
         if (run.over) { dying = 0.001; slow = 1.6; }
       } else if (r === 'near') { rules.addNear(run); ui.toast('Sát nút! +' + 25 * run.combo); sound('ring', null, 0.35); }
       // Telegraph: 1.8-2.5 s ahead, longer for small children.
-      const edge = (env.sections[0].to < env.length ? env.sections[0].to : 1e9) - p.s, tt = row ? (row.s - p.s) / p.speed : 99; const k = p.mode === 'run' && edge < p.speed * 2.2 ? 'flap' : signFor(p, row, mode === 'explore' ? 2.5 : 2);
+      const edge = (env.sections[0].to < env.length ? env.sections[0].to : 1e9) - p.s, tt = row ? (row.s - p.s) / p.speed : 99; const k = p.mode === 'run' && edge < p.speed * 2.2 ? 'flap' : signFor(p, row, mode !== 'challenge' ? 2.5 : 2);
       const due = state === 'fork' || (cardFor > 0 && k !== 'flap') ? null : k; let note = null;
       // After a bump: what would have helped. On long clear stretches: arms out to glide, twice a leg.
       missed -= dt; hintT -= dt; hintIn -= dt; if (inp.glide) hintT = Math.min(hintT, 0.4);
@@ -226,7 +226,7 @@ export async function startGame(mods, { canvas, uiRoot, video, fatal }) {
   let next = []; // the two regions behind the fork ahead; empty on the last leg
   function forkAndEnd(dt) {
     const { env, id } = stage, left = env.length - player.s;
-    if (state === 'ride' && left < FORK_FROM) { state = 'fork'; next = run.route.length < LEGS - 1 ? rules.forkChoices([...run.route, id]) : []; if (next.length) { emit('game:fork', { left: next[0], right: next[1] }); sound('fork', null, 0.7); } }
+    if (state === 'ride' && left < FORK_FROM) { state = 'fork'; next = mode === 'endless' || run.route.length < LEGS - 1 ? rules.forkChoices([...run.route, id]) : []; if (next.length) { emit('game:fork', { left: next[0], right: next[1] }); sound('fork', null, 0.7); } }
     if (state !== 'fork') return;
     if (next.length) {
       const point = control === 'camera' && pose ? pose.input.point : 0;
@@ -237,7 +237,7 @@ export async function startGame(mods, { canvas, uiRoot, video, fatal }) {
     if (!next.length) { run.finished = true; chosen = { dir: 0, id: null }; return; }
     const i = forkLean > 0 ? 1 : 0; chosen = { dir: i * 2 - 1, id: next[i] };
     ui.fork(null); sound('ui_ok'); ui.toast('Tiến vào ' + BIOMES[chosen.id].name);
-    share.leg[1] = 0; loading = null; loadStage(chosen.id, (Math.random() * 1e6) | 0, (v) => { share.leg[1] = v; }, run.route.length === LEGS - 1).then((st) => { loading = st; }, failed);
+    share.leg[1] = 0; loading = null; loadStage(chosen.id, (Math.random() * 1e6) | 0, (v) => { share.leg[1] = v; }, mode !== 'endless' && run.route.length === LEGS - 1).then((st) => { loading = st; }, failed);
   }
   const failed = (e) => { console.error(e); fatal('Không tải được chặng đường tiếp theo. Hãy kiểm tra mạng rồi tải lại trang.'); };
   function transition(dt) {
@@ -264,7 +264,7 @@ export async function startGame(mods, { canvas, uiRoot, video, fatal }) {
   async function start(o = {}) {
     if (starting) return; starting = true; const mine = ++ticket, stale = () => mine !== ticket;
     try {
-      audio.unlock(); mode = o.mode === 'challenge' ? 'challenge' : 'explore'; if (BIOMES[o.start]) from = o.start; control = o.control === 'camera' && !q.has('nocam') ? 'camera' : 'keyboard';
+      audio.unlock(); mode = rules.MODES.includes(o.mode) ? o.mode : 'explore'; if (BIOMES[o.start]) from = o.start; control = o.control === 'camera' && !q.has('nocam') ? 'camera' : 'keyboard';
       if (control === 'camera' && !(await openCamera(o.seated, o.again, stale))) { if (stale()) return; control = 'keyboard'; emit('pose:off', {}); ui.toast('Chơi bằng bàn phím: mũi tên để bay, phím cách để nhảy, Shift để cúi.'); }
       await begin(from, 0);
     } catch (e) { if (!stale()) failed(e); } finally { if (!stale()) starting = false; }
@@ -299,7 +299,9 @@ export async function startGame(mods, { canvas, uiRoot, video, fatal }) {
   // Whatever the player collected is kept, however the ride ends.
   function bank() { if (run) rules.mergeRun(save, run, storage); run = null; }
   const toMenu = () => { ticket++; starting = false; bank(); hurt = dying = slow = missed = 0; here = 1; returning = false; setPrompt(null); ui.fork(null); pose?.stop(); audio.pause(false); state = 'menu'; ui.show('menu', { save }); home(); };
-  on('ui:start', start); on('ui:pause', pause); on('ui:resume', resume); on('ui:quit', toMenu); on('ui:again', () => { ui.fork(null); start({ mode, control, again: true }); });
+  // An endless ride ends when the player says so: the region it stopped in counts too.
+  const land = () => { hurt = dying = slow = missed = 0; here = 1; returning = false; ui.fork(null); audio.pause(false); run.route.push(stage.id); run.distance += player.s; finish(); };
+  on('ui:start', start); on('ui:pause', pause); on('ui:resume', resume); on('ui:quit', () => (mode === 'endless' && run && state === 'pause' ? land() : toMenu())); on('ui:again', () => { ui.fork(null); start({ mode, control, again: true }); });
   on('ui:recalibrate', async () => { if (pose && control === 'camera' && await pose.calibrate()) ui.toast('Đã căn lại tư thế'); });
   addEventListener('keydown', (e) => { if (e.repeat) return; if (e.code === 'Escape' || e.code === 'KeyP') state === 'pause' ? resume() : pause(); });
   document.addEventListener('visibilitychange', () => { if (document.hidden) { pause(); audio.pause(true); } else { last = performance.now(); if (state !== 'pause') audio.pause(false); } });

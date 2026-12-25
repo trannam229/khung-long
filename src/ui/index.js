@@ -42,7 +42,8 @@ export function createUI(root) {
     <form class="menu-in" id="menu-f">
       <h1>Cưỡi <br>Khủng Long</h1>
       <fieldset class="modes"><legend class="vh">Kiểu chơi</legend>
-        <label><input type="radio" name="mode" value="explore" checked><b>Phiêu lưu ngắm cảnh</b><span>Thong thả, không sợ va chạm</span></label>
+        <label><input type="radio" name="mode" value="explore" checked><b>Phiêu lưu</b><span>Bốn vùng đất, không sợ va chạm</span></label>
+        <label><input type="radio" name="mode" value="endless"><b>Bất tận</b><span>Bay mãi, không bao giờ chết</span></label>
         <label><input type="radio" name="mode" value="challenge"><b>Thử thách</b><span>Có ba mạng, tính điểm và sao</span></label>
       </fieldset>
       <div class="opts">
@@ -131,7 +132,7 @@ export function createUI(root) {
     if (name !== 'ride' && name !== 'pause') { el.prompt.hidden = true; el.forks.hidden = true; el.species.hidden = true; }
     cam.hidden = name !== 'calibrate'; cam.classList.toggle('big', name === 'calibrate');
     screen = name; emit('ui:screen', { name });
-    if (name === 'pause') { openedAt = performance.now(); dlg.querySelector('[data-act=recalibrate]').hidden = control !== 'camera'; el.pauNote.hidden = !held; if (held) takeOver(); dlg.showModal(); }
+    if (name === 'pause') { openedAt = performance.now(); dlg.querySelector('[data-act=quit]').textContent = form.elements.mode.value === 'endless' ? 'Kết thúc chuyến bay' : 'Về trại'; dlg.querySelector('[data-act=recalibrate]').hidden = control !== 'camera'; el.pauNote.hidden = !held; if (held) takeOver(); dlg.showModal(); }
     else if (name === 'calibrate') screens.calibrate.focus({ preventScroll: true }); // a held Enter key must not press a button here
     else if (name !== 'loading' && name !== 'ride') { const f = screens[name].querySelector('[data-first], .go, button'); f?.focus({ preventScroll: true, focusVisible: false }); }
     if (name === 'ride') document.activeElement?.blur?.();
@@ -317,9 +318,9 @@ export function createUI(root) {
   // ---------- results ----------
   function fillResults(d) {
     const route = d.route ?? [], time = Math.round(d.time ?? 0), kinds = d.species ?? [], last = route.at(-1);
-    const stops = route.map((id) => `<li><div class="pic">${biomePic(id)}</div><b>${BIOMES[id].name}</b></li>`).join('') + (d.finished ? `<li class="end"><div class="pic">${biomePic('nest')}</div><b>${NEST}</b></li>` : '');
+    const endless = d.mode === 'endless', stops = route.slice(-5).map((id) => `<li><div class="pic">${biomePic(id)}</div><b>${BIOMES[id].name}</b></li>`).join('') + (d.finished ? `<li class="end"><div class="pic">${biomePic('nest')}</div><b>${NEST}</b></li>` : '');
     screens.results.innerHTML = `<div class="page-in">
-      <header><div><h2>${d.finished ? 'Đã về tới ' + NEST : 'Chuyến đi dừng ở đây'}</h2><p>${d.finished ? `Lộ trình ${route.length} vùng đất, ${kinds.length} loài đã gặp.` : last ? 'Bạn đã đi qua ' + BIOMES[last].name + '.' : 'Khởi hành lại nhé, đường còn dài.'}</p></div>
+      <header><div><h2>${d.finished ? 'Đã về tới ' + NEST : endless ? 'Kết thúc chuyến bay' : 'Chuyến đi dừng ở đây'}</h2><p>${d.finished ? `Lộ trình ${route.length} vùng đất, ${kinds.length} loài đã gặp.` : endless ? `Đã bay qua ${route.length} vùng đất${route.length > 5 ? ', đây là năm vùng gần nhất' : ''}.` : last ? 'Bạn đã đi qua ' + BIOMES[last].name + '.' : 'Khởi hành lại nhé, đường còn dài.'}</p></div>
       ${d.mode === 'challenge' || d.finished ? `<ul class="stars" role="list" aria-label="Sao đạt được">${(d.goals ?? []).map(([t, ok]) => `<li class="${ok ? 'on' : ''}">${ICON.star}<span>${t}</span><span class="vh">${ok ? ', đạt' : ', chưa đạt'}</span></li>`).join('')}</ul>` : ''}</header>
       ${stops ? `<ol class="stops">${stops}</ol>` : ''}
       <dl class="nums"><div><dt>Hổ phách</dt><dd>${ICON.amber}${num.format(d.amber ?? 0)}</dd></div><div><dt>Quãng đường</dt><dd>${km.format((d.distance ?? 0) / 1000)} km</dd></div><div><dt>Thời gian</dt><dd>${Math.floor(time / 60)}:${String(time % 60).padStart(2, '0')}</dd></div>
