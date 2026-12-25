@@ -45,6 +45,8 @@ Ba kiểu chơi: **Phiêu lưu** (bốn vùng đất, không sợ va chạm, h�
 
 Hình từ camera được xử lý ngay trên máy, trong bộ nhớ, không lưu và không gửi đi đâu. Điểm số và bộ sưu tập nằm trong `localStorage` của trình duyệt.
 
+Bản trên Vercel đếm lượt xem trang bằng [Vercel Web Analytics](https://vercel.com/docs/analytics/privacy-policy), không dùng cookie bên thứ ba. Hình camera và điểm số không nằm trong đó.
+
 ## Giấy phép tài nguyên
 
 - Cây, đá, bề mặt và bầu trời: [Poly Haven](https://polyhaven.com), CC0.

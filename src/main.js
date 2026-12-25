@@ -12,3 +12,8 @@ const fatal = (text) => { box.querySelector('p').textContent = text; box.hidden 
 box.querySelector('button').addEventListener('click', () => location.reload());
 startGame({ createWorld, LATE, loadFlora, loadDinos, createPose, STATUS_TEXT, createKeyboard, createUI, createAudio }, { canvas: document.getElementById('view'), uiRoot: document.getElementById('ui'), video: document.getElementById('cam'), fatal })
   .catch((e) => { console.error(e); fatal('Không tải được trò chơi. Hãy kiểm tra mạng rồi tải lại trang.'); });
+
+// Vercel Web Analytics: page views only. The address exists only on Vercel, so skip it in dev.
+if (import.meta.env.PROD) {
+  document.head.append(Object.assign(document.createElement('script'), { src: '/_vercel/insights/script.js', fetchPriority: 'low' }));
+}
