@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="vi"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>dino viewer</title>
+<!-- ?id=tyrannosaurus&clip=walk&view=side|front|top|34|face|rear|jaw&bg=<hdri name>&ground=<tex name>&lod=0|1&t=<freeze second>&raw=clay|normal&sun=az,el&view=pov[&fov=68&tilt=8&alt=metres] (mount)
+     &sheet=8 tiles n phases of the clip (ground moves at the clip's speed, red posts every 2 m: feet must stay with them)
+     ?lineup=1[&ids=a,b] every available species at true scale. Drag to orbit. window.__dino.set({clip,view,t}) from scripts. -->
+<style>html,body{margin:0;height:100%;background:#222;overflow:hidden}canvas{display:block}#i{position:fixed;left:8px;top:8px;font:13px/1.4 ui-monospace,monospace;color:#fff;text-shadow:0 1px 2px #000;white-space:pre}</style>
+<div id="i"></div>
+<script type="module">
+import * as THREE from 'three';
+import { HDRLoader } from 'three/addons/loaders/HDRLoader.js';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { loadDinos } from '/src/dino/index.js';
+import { SPECIES } from '/src/biomes.js';
+const q = new URLSearchParams(location.search), info = document.getElementById('i');
+const renderer = new THREE.WebGLRenderer({ antialias: true }); renderer.setPixelRatio(Math.min(devicePixelRatio, 2)); renderer.setSize(innerWidth, innerHeight); renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = +(q.get('exp') ?? 0.8);
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; document.body.append(renderer.domElement);
+const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(32, innerWidth / innerHeight, 0.1, 900), ctl = new OrbitControls(camera, renderer.domElement);
+const hdr = await new HDRLoader().loadAsync(`/hdri/${q.get('bg') ?? 'kloofendal_48d_partly_cloudy_puresky'}.hdr`); hdr.mapping = THREE.EquirectangularReflectionMapping; scene.background = hdr; scene.environment = hdr; scene.environmentIntensity = 0.75;
+const [az, el] = (q.get('sun') ?? '50,42').split(',').map((x) => x * Math.PI / 180);
+const sun = new THREE.DirectionalLight('#fff0dc', 4.2); sun.position.set(Math.sin(az) * Math.cos(el), Math.sin(el), Math.cos(az) * Math.cos(el)).multiplyScalar(60); sun.castShadow = true; sun.shadow.mapSize.set(4096, 4096); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.03; sun.shadow.radius = 3; scene.add(sun, sun.target);
+const tl = new THREE.TextureLoader(), tex = (n, srgb) => { const t = tl.load(`/tex/${q.get('ground') ?? 'forest_ground_04'}/${n}.jpg`); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(400, 400); t.anisotropy = 8; if (srgb) t.colorSpace = THREE.SRGBColorSpace; return t; };
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(1600, 1600).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ map: tex('diff', true), normalMap: tex('nor'), roughnessMap: tex('arm'), color: '#bbb' })); ground.receiveShadow = true; scene.add(ground); scene.fog = new THREE.Fog('#c4d2dc', 60, 260);
+
+const lineup = q.has('lineup');
+let ids = lineup ? (q.get('ids')?.split(',') ?? Object.keys(SPECIES)) : [q.get('id') ?? 'tyrannosaurus'];
+if (lineup) ids = (await Promise.all(ids.map(async (id) => ((await fetch(`/models/dino/${id}.glb`, { method: 'HEAD' })).headers.get('content-type')?.includes('html') ? null : id)))).filter(Boolean);
+const dinos = await loadDinos(renderer, ids), list = [];
+let span = 0;
+for (const id of ids) {
+  const d = id === 'mount' ? dinos.mount() : dinos.spawn(id); scene.add(d.object); const r = dinos.kinds[id].sphere.radius / 1.3;
+  if (lineup) { d.object.rotation.y = -Math.PI / 2 * 0.55; span += r * 0.75; d.object.position.x = span; span += r * 0.75; } list.push(d);
+}
+const s = Math.max(6, lineup ? span / 2 + 4 : dinos.kinds[ids[0]].sphere.radius); Object.assign(sun.shadow.camera, { left: -s, right: s, top: s, bottom: -s, near: 1, far: 160 }); if (lineup) { for (const d of list) d.object.position.x -= span / 2; }
+const man = new THREE.Mesh(new THREE.CapsuleGeometry(0.22, 1.3, 4, 12), new THREE.MeshStandardMaterial({ color: '#c33' })); man.position.set(lineup ? -span / 2 - 1.5 : 0, 0.87, 0); man.castShadow = true; if (lineup) scene.add(man);
+let frozen = q.has('t') ? +q.get('t') : null, travel = 0;
+const st = { clip: q.get('clip') ?? 'idle', view: q.get('view') ?? '34' };
+const raw = q.get('raw'); if (raw) scene.traverse((o) => { if (o.isSkinnedMesh) { const m = o.material; o.material = raw === 'normal' ? new THREE.MeshNormalMaterial({ normalMap: m.normalMap }) : new THREE.MeshStandardMaterial({ color: '#8f867c', normalMap: m.normalMap, roughness: 0.7, aoMap: m.aoMap }); } });
+const box = new THREE.Box3(), c = new THREE.Vector3(), sz = new THREE.Vector3();
+function frame() {
+  if (lineup) { ctl.target.set(0, 3.2, 0); camera.position.set(0, 5.5, Math.max(span * 1.0, Math.max(...ids.map((i) => dinos.kinds[i].sphere.radius)) * 3) * 1.68 / Math.min(1.78, camera.aspect)); ctl.update(); return; }
+  if (st.view === 'pov') { const p = list[0].pov.getWorldPosition(new THREE.Vector3()); camera.near = 0.05; camera.fov = +(q.get('fov') ?? 68); camera.updateProjectionMatrix(); camera.position.copy(p); ctl.target.copy(p).add(new THREE.Vector3(0, -Math.tan((q.get('tilt') ?? 8) * Math.PI / 180), 1)); ctl.update(); return; }   // rider's eye
+  const k = dinos.kinds[ids[0]]; box.setFromBufferAttribute(k.scene.getObjectByProperty('isSkinnedMesh', true).geometry.attributes.position); box.getCenter(c); box.getSize(sz); const R = Math.max(sz.z, sz.x) * 0.55, h = list[0].object.getObjectByName('head');
+  const dirs = { side: [1, 0.06, 0.02], front: [0.02, 0.1, 1], top: [0.05, 1, 0.01], 34: [0.75, 0.22, 0.85], rear: [-0.6, 0.35, -0.9], low: [0.5, -0.08, 0.9] };
+  if (st.view in dirs) { const d = new THREE.Vector3(...dirs[st.view]).normalize(), f = st.view === 'front' ? Math.max(sz.y * 0.75, sz.x * 0.6) : R; camera.position.copy(c).addScaledVector(d, f / Math.tan(camera.fov * Math.PI / 360) / Math.min(camera.aspect, 1.78) * 1.05 + (st.view === 'front' ? sz.z / 2 : 0)); if (st.view === 'low') camera.position.y = 1.2; ctl.target.copy(c); }
+  else { const w = h.getWorldPosition(new THREE.Vector3()), r = k.meta.headSize ?? sz.z * 0.12, off = { face: [1.5, 0.25, 1.7], jaw: [0.9, -0.35, 2.2], profile: [2.3, 0.1, 0.0], eye: [0.75, 0.15, 0.45], foot: [1.2, 0.7, 1.6] }[st.view] ?? [1.5, 0.3, 1.7];
+    if (st.view === 'foot') w.set(0.4, 0.5, 0.2); else w.z += r * (st.view === 'eye' ? 0.28 : 0.42); ctl.target.copy(w); camera.position.set(w.x + off[0] * r, w.y + off[1] * r, w.z + off[2] * r); }
+  ctl.update();
+}
+for (const d of list) d.play(st.clip, { fade: 0 });
+const apply = () => { if (frozen !== null) for (const d of list) { const a = d.actions[st.clip]; if (a) { a.time = frozen; a.paused = true; } } };
+apply(); list.forEach((d) => d.update(0)); scene.updateMatrixWorld(true); frame();
+if (q.has('lod')) list.forEach((d) => d.setLod(+q.get('lod')));
+window.__dino = { list, dinos, scene, camera, renderer, set(o) { Object.assign(st, o); if ('clip' in o) list.forEach((d) => { d.mixer.stopAllAction(); d.actions[st.clip]?.reset().play(); }); if ('t' in o) frozen = o.t; else if ('clip' in o) frozen = null; apply(); list.forEach((d) => d.update(0)); scene.updateMatrixWorld(true); frame(); } };
+addEventListener('resize', () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); });
+const sheet = +(q.get('sheet') ?? 0), posts = new THREE.Group();
+if (sheet) { for (let i = -6; i < 7; i++) { const p = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.5), new THREE.MeshBasicMaterial({ color: '#e00' })); p.position.set(1.3, 0.25, i * 2); posts.add(p); } scene.add(posts); }
+function drawSheet() {
+  const cols = Math.ceil(Math.sqrt(sheet * 0.8)), rows = Math.ceil(sheet / cols), w = innerWidth / cols, h = innerHeight / rows, a = list[0].actions[st.clip], T = a.getClip().duration, v = st.clip === 'walk' ? list[0].meta.walkSpeed : st.clip === 'run' ? list[0].meta.runSpeed : 0;
+  camera.aspect = w / h; camera.updateProjectionMatrix(); renderer.setScissorTest(true);
+  for (let i = 0; i < sheet; i++) { frozen = T * i / sheet; apply(); list[0].update(0); if (!i) { scene.updateMatrixWorld(true); frame(); } posts.position.z = -(v * frozen) % 2; ground.position.z = -(v * frozen) % 4; const x = (i % cols) * w, y = innerHeight - (Math.floor(i / cols) + 1) * h; renderer.setViewport(x, y, w, h); renderer.setScissor(x, y, w, h); renderer.render(scene, camera); }
+}
+await renderer.compileAsync(scene, camera); const clock = new THREE.Timer(); let n = 0;
+renderer.setAnimationLoop((t) => {
+  if (sheet) { drawSheet(); if (++n === 3) window.__ready = true; return; }
+  clock.update(t); const dt = Math.min(clock.getDelta(), 0.1); for (const d of list) d.update(frozen !== null ? 0 : dt, q.has('lod') || lineup ? undefined : camera);
+  const v = lineup ? 0 : st.clip === 'walk' ? list[0].meta.walkSpeed : st.clip === 'run' ? list[0].meta.runSpeed : 0;   // the ground slides at clip speed, so foot slip is visible
+  if (frozen === null && v) { travel = (travel + v * dt) % 4; ground.position.z = -travel; }
+  renderer.render(scene, camera); if (++n === 3) window.__ready = true;
+  if (n % 20 === 0) info.textContent = `${ids.join(' ')}  ${st.clip}\n${renderer.info.render.triangles} tris (+shadow)  ${renderer.info.render.calls} calls`;
+});
+</script></html>

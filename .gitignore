@@ -1,0 +1,9 @@
+node_modules/
+dist/
+.shots/
+assets-src/
+__pycache__/
+.DS_Store
+.vercel/
+.env*
+*.local

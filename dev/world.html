@@ -1,0 +1,42 @@
+<!doctype html><meta charset="utf-8"><title>world</title>
+<style>html,body{margin:0;height:100%;background:#000;overflow:hidden}canvas{display:block;width:100vw;height:100vh}#h{position:fixed;left:8px;top:8px;color:#fff;font:12px/1.4 monospace;text-shadow:0 0 3px #000;white-space:pre}</style>
+<canvas id="c"></canvas><div id="h"></div>
+<script>/* other modules change all the time: no live reload during inspection */ window.WebSocket = class extends EventTarget { send() {} close() {} };</script>
+<script type="module">
+// Free inspection: ?biome=&mark=1 (dummies on stages)&s=&u=&y=&pitch=&yaw=&fly=1&seed=&quality=&noflora=1&hud=0. y = metres above the ground (run) or above the corridor floor (fly).
+import * as THREE from 'three';
+import { createWorld } from '/src/world/index.js';
+const q = new URLSearchParams(location.search), num = (k, d) => (q.has(k) ? +q.get(k) : d);
+const renderer = new THREE.WebGLRenderer({ canvas: c, antialias: false, powerPreference: 'high-performance' });
+const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(num('fov', 68), innerWidth / innerHeight, 0.1, 5000);
+let flora = null; const t0 = performance.now();
+if (!q.has('noflora')) try { const src = '/src/flora/index.js'; if ((await fetch(src, { method: 'HEAD' })).headers.get('content-type')?.includes('javascript')) flora = await (await import(/* @vite-ignore */ src)).loadFlora(renderer); } catch (e) { console.warn('flora failed: ' + e.stack); }
+flora ??= standIn();
+const world = await createWorld({ renderer, scene, camera, quality: q.get('quality') ?? 'high', flora });
+const t1 = performance.now();
+const size = () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); world.resize(innerWidth, innerHeight, num('dpr', 1)); }; size(); addEventListener('resize', size);
+const v = window.v = { s: num('s', 60), u: num('u', 0), y: num('y', 2.6), pitch: num('pitch', -4), yaw: num('yaw', 0), speed: num('speed', 0) };
+let leg, biome = q.get('biome') ?? 'jungle_river'; const cor = {};
+window.go = async (o) => { Object.assign(v, o); if (o.biome && o.biome !== leg?.id) { const old = leg; leg = await world.loadLeg(o.biome, o.seed ?? num('seed', 1)); world.activate(leg); if (old) world.disposeLeg(old); } place(); return `${leg.id} s=${v.s}`; };
+const place = () => { leg.corridor(v.s, cor); const run = leg.biome.sections.find((k) => v.s <= k.to)?.mode === 'run', x = leg.cx(v.s) + v.u; camera.position.set(x, (run && !q.has('fly') ? leg.groundY(x, -v.s) : cor.minY) + v.y, -v.s); const a = Math.atan((leg.cx(v.s + 25) - leg.cx(v.s)) / 25); camera.rotation.set(v.pitch * Math.PI / 180, -a - v.yaw * Math.PI / 180, 0, 'YXZ'); };
+leg = await world.loadLeg(biome, num('seed', 1)); world.activate(leg); place();
+if (q.has('mark')) for (const t of leg.stages) { const h = { S: 2, M: 4, L: 8 }[t.size], m = new THREE.Mesh(new THREE.CapsuleGeometry(h * 0.35, h * 0.9, 6, 12).rotateZ(Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x8a5a3a })); m.position.set(t.x, t.y + h * 0.5, t.z); m.castShadow = true; leg.group.add(m); } // animal-sized dummies on the stages
+const t2 = performance.now();
+console.log(`# assets ${(t1 - t0 | 0)} ms, leg ${(t2 - t1 | 0)} ms, flora ${flora.standIn ? 'stand-in' : 'real'}, corridor ${JSON.stringify(leg.corridor(v.s))}`);
+let last = performance.now(), n = 0, js = 0;
+const step = (dt) => { if (v.speed) { v.s = Math.min(leg.length, v.s + v.speed * dt); place(); } world.update(dt, camera); world.render(dt); };
+(function loop(t) { requestAnimationFrame(loop); const now = performance.now(), dt = Math.min(0.05, (now - last) / 1000); last = now; if (window.__hold) return; step(dt); js += performance.now() - now; if (++n === 12) window.__ready = true; })();
+// GPU + CPU cost of a frame: finish() after each of `k` frames.
+window.bench = (k = 40) => { const gl = renderer.getContext(), px = new Uint8Array(4); window.__hold = true; const fin = () => gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); step(0.016); fin(); const a = performance.now(); let cpu = 0; for (let i = 0; i < k; i++) { const b = performance.now(); step(0.016); cpu += performance.now() - b; fin(); } const ms = (performance.now() - a) / k; window.__hold = false; const r = renderer.info; const s = `# ${leg.id} s=${v.s | 0} frame ${ms.toFixed(1)} ms (js ${(cpu / k).toFixed(1)}) draws ${r.render.calls} tris ${(r.render.triangles / 1e6).toFixed(2)}M tex ${r.memory.textures} geo ${r.memory.geometries} prog ${r.programs.length}`; console.log(s); return s; };
+if (q.get('hud') !== '0') setInterval(() => { h.textContent = `${leg.id} s=${v.s.toFixed(0)} calls ${renderer.info.render.calls} tris ${(renderer.info.render.triangles / 1e6).toFixed(2)}M`; }, 500);
+addEventListener('keydown', (e) => { const k = { ArrowUp: ['s', 10], ArrowDown: ['s', -10], ArrowLeft: ['u', -2], ArrowRight: ['u', 2], w: ['y', 1], x: ['y', -1], a: ['yaw', -5], d: ['yaw', 5] }[e.key]; if (k) { v[k[0]] += k[1]; place(); } });
+Object.assign(window, { flora, THREE, renderer, scene, camera, world, place, getLeg: () => leg });
+
+// Stand-in plants until src/flora exists.
+function standIn() {
+  const S = { tree: new THREE.MeshStandardMaterial({ color: 0x35521f, roughness: 0.9 }), rock: new THREE.MeshStandardMaterial({ color: 0x6b6a60, roughness: 0.9 }), dry: new THREE.MeshStandardMaterial({ color: 0x9a7d3e, roughness: 0.9 }) };
+  const blob = (r, h, y) => new THREE.IcosahedronGeometry(1, 1).scale(r, h, r).translate(0, y, 0), D = { tree_jungle_a: [6, 28], tree_jungle_b: [5, 22], banyan: [12, 22], palm: [4, 13], tree_fern: [3, 6], conifer: [4, 24], acacia: [6, 9] };
+  const groups = [];
+  return { standIn: true, kinds: undefined, update() {}, disposeGroup(g) { g.clear(); }, scatter(g, k, a) { const d = D[k], geo = d ? blob(d[0], d[1] * 0.28, d[1] * 0.72) : blob(0.7, 0.5, 0.3), m = new THREE.InstancedMesh(geo, /dry/.test(k) ? S.dry : /rock|boulder|log|stump|root/.test(k) ? S.rock : S.tree, a.length / 5), M = new THREE.Matrix4(); for (let i = 0; i < m.count; i++) { const s = a[i * 5 + 4]; M.makeRotationY(a[i * 5 + 3]).scale(new THREE.Vector3(s, s, s)).setPosition(a[i * 5], a[i * 5 + 1], a[i * 5 + 2]); m.setMatrixAt(i, M); } m.castShadow = m.receiveShadow = true; g.add(m); } };
+}
+</script>

@@ -1,0 +1,64 @@
+<!doctype html><html lang="vi"><meta charset="utf-8"><title>flora dev</title>
+<style>vite-error-overlay{display:none}html,body{margin:0;height:100%;background:#000;overflow:hidden}canvas{display:block}#h{position:fixed;left:8px;top:8px;color:#fff;font:12px monospace;text-shadow:0 0 3px #000;white-space:pre}</style>
+<canvas id="c" role="img" aria-label="Khu rừng thử nghiệm thực vật"></canvas><div id="h"></div>
+<script type="module">
+// ?view=line (each kind side by side) | forest (dense strip, benchmark) | savanna
+import * as THREE from 'three';
+import { HDRLoader } from 'three/addons/loaders/HDRLoader.js';
+import { loadFlora } from '/src/flora/index.js';
+// other agents save files all the time: do not let vite reload this page in the middle of a measurement
+import.meta.hot?.on('vite:beforeFullReload', () => { throw '(skip reload)'; });
+const q = new URLSearchParams(location.search), view = q.get('view') ?? 'forest', sky = q.get('sky') ?? 'kloofendal_48d_partly_cloudy_puresky';
+const renderer = new THREE.WebGLRenderer({ canvas: c, antialias: true, powerPreference: 'high-performance' }); renderer.setSize(innerWidth, innerHeight);
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = +(q.get('exp') ?? .62);
+const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, .1, 3000);
+const hdr = await new HDRLoader().loadAsync(`/hdri/${sky}.hdr`); hdr.mapping = THREE.EquirectangularReflectionMapping; scene.background = hdr; scene.environment = hdr;
+// sun direction = brightest texel of the sky
+let best = 0, bi = 0; { const d = hdr.image.data; for (let i = 0; i < d.length; i += 4) { const v = d[i + 1]; if (v > best) { best = v; bi = i / 4; } } }
+const uu = (bi % hdr.image.width + .5) / hdr.image.width, vv = (Math.floor(bi / hdr.image.width) + .5) / hdr.image.height, th = vv * Math.PI, ph = (uu - .5) * 2 * Math.PI;
+const sunDir = new THREE.Vector3(Math.sin(th) * Math.cos(ph), Math.cos(th), Math.sin(th) * Math.sin(ph)); if (sunDir.y < .1) sunDir.y = .25; sunDir.normalize();
+if (q.has('sun')) { const [a, e] = q.get('sun').split(',').map((v) => v * Math.PI / 180); sunDir.set(Math.sin(a) * Math.cos(e), Math.sin(e), Math.cos(a) * Math.cos(e)); }
+const sun = new THREE.DirectionalLight(0xfff1dc, 7); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); Object.assign(sun.shadow.camera, { left: -55, right: 55, top: 55, bottom: -55, near: 1, far: 260 }); sun.shadow.bias = -.0004; sun.shadow.normalBias = .06; scene.add(sun, sun.target);
+scene.fog = new THREE.Fog(0xb9cddd, 60, view === 'line' ? 4000 : 900);
+const tl = new THREE.TextureLoader(), tex = (f, s) => { const t = tl.load(f); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(s, s); t.anisotropy = 8; return t; };
+const gname = view === 'savanna' ? 'aerial_grass_rock' : 'forest_ground_04', gd = tex(`/tex/${gname}/diff.jpg`, 500); gd.colorSpace = THREE.SRGBColorSpace;
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(2000, 2000).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ map: gd, normalMap: tex(`/tex/${gname}/nor.jpg`, 500), roughness: .95 })); ground.receiveShadow = true; scene.add(ground);
+const t0 = performance.now(), flora = window.flora = await loadFlora(renderer), tLoad = performance.now() - t0;
+const group = new THREE.Group(); scene.add(group); let seed = 7; const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647; let total = 0;
+const put = (id, n, f) => { const a = []; for (let i = 0; i < n; i++) { const p = f(i); if (p) a.push(...p); } flora.scatter(group, id, new Float32Array(a)); total += a.length / 5; };
+const ids = Object.keys(flora.kinds);
+let pose = [0, 2.6, 0, 0, 2.4, -20], speed = 0;
+if (view === 'line') { let x = 0; window.at = {}; for (const id of ids) { const k = flora.kinds[id]; x += Math.max(k.radius, 1) + 1.5; at[id] = x; put(id, 1, () => [x, 0, 0, +(q.get('rot') ?? 0), 1]); x += Math.max(k.radius, 1) + 1.5; } pose = [x / 2, 12, 130, x / 2, 12, 0]; }
+if (view === 'forest') {
+  const L = 1100, side = (a, b) => (rnd() < .5 ? -1 : 1) * (a + (b - a) * Math.pow(rnd(), 1.25)), P = (a, b, s0, s1) => () => [side(a, b), -.05, -rnd() * L + 15, rnd() * 6.28, s0 + rnd() * (s1 - s0)];
+  put('tree_jungle_a', 330, P(13, 110, .7, 1.15)); put('tree_jungle_b', 330, P(11, 110, .7, 1.1)); put('palm', 150, P(8, 40, .7, 1.1)); put('tree_fern', 230, P(6, 45, .65, 1.15)); put('cycad', 110, P(5, 26, .6, 1.1)); put('banyan', 26, P(20, 70, .8, 1.1));
+  put('fern', 1100, P(3.4, 30, .7, 1.7)); put('broadleaf', 520, P(3.4, 22, .7, 1.4)); put('shrub', 700, P(4.5, 45, .7, 1.6)); put('grass', 5200, P(2.2, 22, .6, 1.4));
+  put('rock_a', 60, P(4, 22, .4, 1.3)); put('rock_b', 60, P(4, 22, .4, 1.2)); put('rock_c', 60, P(4, 18, .3, 1)); put('rock_d', 60, P(4, 18, .3, 1)); put('boulder', 30, P(7, 30, .8, 1.8)); put('log_a', 24, P(6, 20, .8, 1.2)); put('log_b', 24, P(5, 20, .8, 1.3)); put('stump', 24, P(5, 20, .7, 1.2)); put('root', 20, P(7, 20, .8, 1.2));
+  put('vine', 70, () => { const p = P(5, 18, .8, 1.2)(); p[1] = 5 + rnd() * 3; return p; });
+}
+if (view === 'savanna') {
+  const P = (a, b, s0, s1) => () => [(rnd() - .5) * 2 * b, -.05, -a - rnd() * 700, rnd() * 6.28, s0 + rnd() * (s1 - s0)];
+  put('acacia', 90, P(14, 200, .8, 1.25)); put('conifer', 50, P(60, 260, .7, 1.1)); put('shrub_dry', 500, P(5, 90, .7, 1.5)); put('grass_dry', 9000, P(1, 60, .7, 1.5)); put('boulder_dry', 50, P(10, 90, .5, 1.6)); put('stump', 14, P(8, 40, .7, 1)); put('log_b', 12, P(8, 40, .9, 1.4)); put('cycad', 40, P(8, 60, .7, 1.1));
+}
+const setPose = (p) => { camera.position.set(p[0], p[1], p[2]); camera.lookAt(p[3], p[4], p[5]); }; setPose(pose);
+// scatter + dispose must give all GPU buffers back
+window.leak = () => { const m = () => ({ ...renderer.info.memory }); const g = new THREE.Group(); scene.add(g); const run = () => { for (const id of ids) flora.scatter(g, id, new Float32Array([0, 0, -10, 0, 1, 3, 0, -60, 0, 1, 3, 0, -200, 0, 1])); flora.update(.016, camera); renderer.render(scene, camera); flora.disposeGroup(g); }; run(); const a = m(); for (let i = 0; i < 10; i++) run(); const b = m(); g.removeFromParent(); return { before: a, after: b, left: g.children.length }; };
+window.obst = () => { let x = -9; for (const id of ['log_a', 'log_b', 'vine', 'root', 'stump', 'rock_b']) { const o = flora.obstacleMesh(id); o.position.set(x, 0, 14); x += 3.6; scene.add(o); } look(0, 3, 24, 0, 1.5, 14); };
+window.zoom = (id, d, fov) => { focus1(id, d, .5); camera.fov = fov; camera.updateProjectionMatrix(); return stats(); };
+window.atlas = async () => { const { shared } = await import('/src/flora/material.js'); const m = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ uniforms: { a: shared.uImpA }, depthTest: false, vertexShader: 'varying vec2 v; void main(){v=uv;gl_Position=vec4(position.xy,0.,1.);}', fragmentShader: 'uniform sampler2D a; varying vec2 v; void main(){vec4 c=texture2D(a,v); gl_FragColor=vec4(mix(vec3(.2,.4,.9),c.rgb,c.a),1.);}' })); m.renderOrder = 99; m.frustumCulled = false; scene.add(m); return [shared.uImpA.value.image.width, shared.uImpA.value.image.height]; };
+let js = 0, frames = 0, last = performance.now(), upd = 0;
+window.look = (...p) => { setPose(p); speed = 0; return stats(); }; window.fly = (v) => { speed = v; };
+window.focus1 = (id, dist, h = .5, az = 0) => { const k = flora.kinds[id], x = at[id], a = az * Math.PI / 180; return look(x + Math.sin(a) * dist, Math.max(1.2, k.height * h), Math.cos(a) * dist, x, k.height * h, 0); };
+window.stats = () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles, total, load: Math.round(tLoad), updMs: +(upd / Math.max(1, frames)).toFixed(3), jsMs: +(js / Math.max(1, frames)).toFixed(2), tex: renderer.info.memory.textures });
+// GPU+CPU cost without vsync: n full frames, each forced to finish by a 1 px readback
+window.bench = (n = 40) => { const gl = renderer.getContext(), b = new Uint8Array(4), t = []; for (let i = 0; i < n; i++) { const a = performance.now(); camera.position.z -= .4; flora.update(.016, camera); renderer.render(scene, camera); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, b); t.push(performance.now() - a); } t.sort((x, y) => x - y); return { ...stats(), med: +t[n >> 1].toFixed(2), p95: +t[Math.floor(n * .95)].toFixed(2) }; };
+function frame() {
+  const now = performance.now(), dt = Math.min(.05, (now - last) / 1000); last = now; requestAnimationFrame(frame);
+  if (speed) { camera.position.z -= speed * dt; if (camera.position.z < -900) camera.position.z = 0; }
+  const a = performance.now(); flora.update(dt, camera, { x: 3, z: 2 }); upd += performance.now() - a;
+  sun.target.position.set(camera.position.x, 0, camera.position.z).addScaledVector(camera.getWorldDirection(new THREE.Vector3()).setY(0), 35); if (view === 'line') sun.target.position.y = 6; sun.position.copy(sun.target.position).addScaledVector(sunDir, 130);
+  renderer.render(scene, camera); js += performance.now() - a; frames++; if (frames === 3) window.__ready = true;
+  if (frames % 30 === 0 && !q.has('nohud')) h.textContent = JSON.stringify(stats());
+}
+frame();
+</script></html>

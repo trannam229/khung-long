@@ -1,0 +1,53 @@
+# Cưỡi Khủng Long
+
+Trò chơi trên trình duyệt: bạn ngồi trên yên một con Pteranodon và điều khiển nó bằng cả cơ thể trước webcam (hoặc bằng bàn phím). Có 8 vùng đất, 8 lộ trình và 10 loài để gặp.
+
+## Chạy
+
+Cần Node.js 20.19 trở lên và một trình duyệt mới có WebGL 2 (nên dùng Chrome hoặc Edge).
+
+```sh
+npm install
+npm run dev       # http://localhost:5180
+npm test          # kiểm tra luật chơi, địa hình và nhận diện động tác
+npm run build     # bản phát hành trong dist/
+npm run preview   # chạy thử dist/ tại http://localhost:5181
+```
+
+`dist/` là trang tĩnh, đặt lên máy chủ web nào cũng được. Trình duyệt chỉ cho dùng camera trên `https` hoặc `localhost`.
+
+## Điều khiển
+
+| Hành động | Camera | Bàn phím |
+| --- | --- | --- |
+| Rẽ trái, phải; chọn đường ở ngã rẽ | Nghiêng người | `←` `→` hoặc `A` `D` |
+| Nhảy | Nhảy lên (ngồi: nhổm người hoặc nhún vai thật nhanh) | `Phím cách` |
+| Cúi | Cúi hoặc khuỵu gối | `Shift` hoặc `S` |
+| Đập cánh, cất cánh | Giơ hai tay rồi quạt mạnh xuống | `Phím cách` |
+| Lượn | Dang thẳng hai tay, giữ yên | `G` |
+| Bay lên, bay xuống | Đang lượn: nâng tay, hạ tay | `↑` `↓` hoặc `W` `S` |
+| Chọn nút (tạm dừng, kết quả) | Đưa một tay sang ngang; giơ hai tay để đồng ý | Phím mũi tên, `Enter` |
+| Tạm dừng | | `Esc` hoặc `P` |
+
+Hai kiểu chơi: **Phiêu lưu ngắm cảnh** (không sợ va chạm, hợp với trẻ nhỏ; sao dành cho việc về tới tổ, gặp từ 4 loài, nhặt từ 90 hổ phách) và **Thử thách** (ba mạng, tính điểm và sao).
+
+## Đặt camera
+
+- Đặt camera ngang ngực, nhìn thẳng. Đứng cách chừng 2 mét, thấy từ đầu tới gối. Khi ngồi, để thấy đầu, vai và hai tay.
+- Dang hai tay thử: bàn tay phải còn trong khung hình. Nếu quá gần, trò chơi sẽ nhắc bạn lùi lại.
+- Để đèn phía trước mặt, tránh cửa sổ sáng sau lưng. Dọn trống chừng 1,5 mét quanh chỗ đứng.
+- Có người đi ngang không sao: trò chơi theo người đang chơi. Người khác chỉ thế chỗ được khi người chơi đã rời khung hình ba giây. Lúc căn tư thế, ai đứng giữa khung hoặc giơ hai tay sẽ cầm lái.
+- Điều khiển bị lệch: bấm `Esc`, chọn **Căn lại tư thế**.
+
+## Quyền riêng tư
+
+Hình từ camera được xử lý ngay trên máy, trong bộ nhớ, không lưu và không gửi đi đâu. Điểm số và bộ sưu tập nằm trong `localStorage` của trình duyệt.
+
+## Giấy phép tài nguyên
+
+- Cây, đá, bề mặt và bầu trời: [Poly Haven](https://polyhaven.com), CC0.
+- Khủng long, yên cương và các loài cây còn lại: dựng riêng cho dự án bằng Blender (`tools/blender/`).
+- Âm thanh: dựng bằng công cụ earshot từ các bản thu thuộc phạm vi công cộng (`src/audio/build.py`).
+- Nhận diện tư thế: [MediaPipe](https://github.com/google-ai-edge/mediapipe) Pose Landmarker Lite, Apache 2.0. Đồ hoạ: [three.js](https://threejs.org), MIT.
+
+Ảnh trong bản đồ và bộ sưu tập chụp từ chính trò chơi. Chụp lại khi cảnh thay đổi (cần `npm run dev` đang chạy): `npm run stills`.

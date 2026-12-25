@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Cưỡi Khủng Long</title>
+  <meta name="description" content="Cưỡi thằn lằn bay qua thế giới tiền sử. Điều khiển bằng cả cơ thể trước camera.">
+  <meta name="theme-color" content="#0f1612">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%2312251b'/%3E%3Cpath d='M3 13c6-1 9 0 12 4l9-9-3 8 8 1-9 3c-3 5-8 6-11 5l4-3c-2-5-5-8-10-9z' fill='%23f2a33a'/%3E%3C/svg%3E">
+  <style>
+    html, body { margin: 0; height: 100%; background: #0f1612; overflow: hidden; overscroll-behavior: none; }
+    #view { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+    #ui { position: fixed; inset: 0; }
+    #cam { position: fixed; width: 2px; height: 2px; opacity: 0; pointer-events: none; }
+    #fatal { position: fixed; inset: 0; z-index: 1000; display: grid; place-content: center; justify-items: center; gap: 1.5rem; padding: 2rem; background: #0f1612f2; color: #f4efe2; font: 500 1.35rem/1.5 system-ui, sans-serif; text-align: center; }
+    #fatal[hidden] { display: none; }
+    #fatal p { margin: 0; max-width: 34ch; text-wrap: balance; }
+    #fatal button { font: inherit; font-weight: 700; padding: .8em 1.6em; border: 0; border-radius: .6em; background: #f2a33a; color: #1c1206; cursor: pointer; }
+    #fatal button:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
+  </style>
+</head>
+<body>
+  <canvas id="view" aria-label="Khung cảnh trò chơi 3D"></canvas>
+  <main id="ui"></main>
+  <video id="cam" muted playsinline aria-hidden="true" tabindex="-1"></video>
+  <div id="fatal" role="alertdialog" aria-label="Thông báo lỗi" hidden><p></p><button type="button">Tải lại trang</button></div>
+  <noscript>Trò chơi cần JavaScript để chạy.</noscript>
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>

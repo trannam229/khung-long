@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="vi"><meta charset="utf-8"><link rel="icon" href="/favicon.svg"><title>dev: pose</title><meta name="viewport" content="width=device-width">
+<style>
+  body{margin:0;background:#12160f;color:#eef2e6;font:16px/1.4 system-ui;display:grid;grid-template-columns:minmax(0,2fr) minmax(320px,1fr);gap:16px;padding:16px;box-sizing:border-box;height:100vh}
+  .cam{position:relative;align-self:start} .cam *{width:100%;display:block;transform:scaleX(-1);border-radius:8px} canvas{position:absolute;inset:0;height:100%}
+  button{font:inherit;padding:8px 14px;margin:0 6px 6px 0} pre{font:14px/1.45 ui-monospace,monospace;margin:8px 0;white-space:pre-wrap} #log{height:32vh;overflow:auto;border-top:1px solid #566}
+</style>
+<div class="cam"><video id="v"></video><canvas id="c"></canvas></div>
+<div><button id="start">Bật camera</button><button id="stop">Tắt</button><button id="cal">Hiệu chỉnh</button><label><input type="checkbox" id="seat"> Ngồi</label>
+  <div id="status" role="status"></div><pre id="out"></pre><pre id="log"></pre></div>
+<script type="module">
+import { createPose, STATUS_TEXT } from '/src/pose/index.js';
+import { createKeyboard } from '/src/pose/keyboard.js';
+const $ = (id) => document.getElementById(id), q = new URLSearchParams(location.search);
+const log = window.__log = []; const statuses = window.__statuses = [];
+const t0 = () => $('v').currentTime.toFixed(2);
+const note = (m) => { log.push(t0() + ' ' + m); $('log').textContent = log.slice(-40).reverse().join('\n'); };
+const pose = window.__pose = await createPose({ video: $('v'), force: q.get('force') ?? undefined, delegate: q.get('delegate') ?? undefined,
+  onStatus(code, d) { statuses.push(code); $('status').textContent = STATUS_TEXT[code] + (d ? ' ' + JSON.stringify(d) : ''); note('status ' + code); } });
+const kb = window.__kb = createKeyboard(); if (q.has('kb')) kb.start();
+$('start').onclick = () => pose.start(); $('stop').onclick = () => pose.stop();
+$('cal').onclick = async () => note('calibrate ' + await pose.calibrate()); $('seat').onchange = (e) => pose.setSeated(e.target.checked);
+if (q.has('seated')) { $('seat').checked = true; pose.setSeated(true); }
+const LINES = [[11,12],[11,13],[13,15],[12,14],[14,16],[11,23],[12,24],[23,24],[23,25],[25,27],[24,26],[26,28],[7,8]];
+const last = {}, trace = window.__trace = []; let frames = 0;
+(function draw() {
+  requestAnimationFrame(draw);
+  const i = q.has('kb') ? kb.input : pose.input, c = $('c'), v = $('v'), g = c.getContext('2d'), L = pose.landmarks;
+  if (c.width !== v.videoWidth) { c.width = v.videoWidth; c.height = v.videoHeight; }
+  g.clearRect(0, 0, c.width, c.height);
+  if (L) {
+    g.lineWidth = 4; g.strokeStyle = '#ffd166'; g.fillStyle = '#fff';
+    for (const [a, b] of LINES) { if (Math.min(L[a].visibility, L[b].visibility) < .4) continue; g.beginPath(); g.moveTo(L[a].x * c.width, L[a].y * c.height); g.lineTo(L[b].x * c.width, L[b].y * c.height); g.stroke(); }
+    for (const p of L) if (p.visibility > .4) { g.beginPath(); g.arc(p.x * c.width, p.y * c.height, 3, 0, 7); g.fill(); }
+  }
+  for (const k of ['present', 'jump', 'duck', 'flap', 'glide', 'point', 'handsUp']) if (last[k] !== i[k]) { if (k in last) note(`${k} ${i[k]}${k === 'flap' ? ' power ' + i.flapPower.toFixed(2) : ''}`); last[k] = i[k]; }
+  if (pose.stats.frames !== frames) { frames = pose.stats.frames; trace.push([+t0(), +i.steer.toFixed(2), +i.lift.toFixed(2)]); }
+  const s = pose.stats;
+  $('out').textContent = JSON.stringify(i, (k, x) => typeof x === 'number' ? +x.toFixed(2) : x, 1) + `\n${s.engine} ${s.delegate} ${s.ms.toFixed(1)} ms, latency ${s.latency.toFixed(0)} ms, ${s.fps.toFixed(0)}/s, people ${pose.people}, cal ${pose.calibration.toFixed(2)}`;
+})();
+if (q.has('auto')) await pose.start();
+window.__ready = true;
+</script>

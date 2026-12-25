@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="vi">
+<meta charset="utf-8"><title>dev: game</title>
+<style>html, body { margin: 0; height: 100%; background: #111; overflow: hidden; } canvas, #ui { position: fixed; inset: 0; width: 100%; height: 100%; } #ui { pointer-events: none; }</style>
+<canvas id="view"></canvas><div id="ui"></div><video id="cam" muted playsinline hidden></video>
+<script type="module">
+  // Uses every real module that exists; ?stub=world,flora,dino,ui,audio (or ?stub=all) forces the stand-ins.
+  import * as stubs from '/src/game/stubs.js';
+  import { startGame } from '/src/game/game.js';
+  import { createKeyboard } from '/src/pose/keyboard.js';
+  const real = import.meta.glob('/src/{world,flora,dino,pose,ui,audio}/index.js'), force = (new URLSearchParams(location.search).get('stub') ?? '').split(','), mods = { ...stubs, createKeyboard };
+  for (const [path, load] of Object.entries(real)) { const n = path.split('/')[2]; if (force.includes('all') || force.includes(n)) continue; try { Object.assign(mods, await load()); console.log('# real', n); } catch (e) { console.warn('stub for', n, e.message); } }
+  // Species whose GLB is not built yet fall back to a stand-in.
+  const { loadDinos } = mods; mods.loadDinos = (...a) => loadDinos(...a).catch(() => { console.log('# stand-in', a[1].join()); return stubs.loadDinos(...a); });
+  startGame(mods, { canvas: document.getElementById('view'), uiRoot: document.getElementById('ui'), video: document.getElementById('cam'), fatal: (t) => console.error('FATAL', t) });
+</script>
+</html>

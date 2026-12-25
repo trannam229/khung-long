@@ -1,0 +1,25 @@
+<!doctype html><html lang="vi"><head><meta charset="utf-8"><link rel="icon" href="/favicon.svg"><title>Stills</title><style>body{margin:0;background:#14271d}</style></head><body><script type="module">
+// Renders species portraits with alpha. Driven by src/ui/stills.mjs.
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+import { HDRLoader } from 'three/addons/loaders/HDRLoader.js';
+const W = 760, H = 500, r = new THREE.WebGLRenderer({ alpha: true, antialias: true, preserveDrawingBuffer: true }); r.setPixelRatio(1); r.setSize(W, H); r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 1.35; r.shadowMap.enabled = true; document.body.append(r.domElement);
+const env = await new HDRLoader().loadAsync('/hdri/kloofendal_48d_partly_cloudy_puresky.hdr'); env.mapping = THREE.EquirectangularReflectionMapping;
+const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+const POSE = { pteranodon: ['glide', 0.3, 32, 48], elasmosaurus: ['swim', 0.4, 58, 30], brachiosaurus: ['idle', 0.4, 62, 3] };   // clip, time, yaw, pitch in degrees; others stand in profile
+window.portrait = async (id) => {
+  const g = await loader.loadAsync(`/models/dino/${id}.glb`), s = new THREE.Scene(), o = g.scene; s.environment = env; s.environmentIntensity = 0.75; s.add(o);
+  const sun = new THREE.DirectionalLight('#fff1da', 3.4), [clip, at, yaw, pitch] = POSE[id] ?? ['idle', 0.4, 62, 5], m = new THREE.AnimationMixer(o), a = g.animations.find((c) => c.name.toLowerCase().includes(clip)) ?? g.animations[0]; if (a) { m.clipAction(a).play(); m.update(at); }
+  o.updateMatrixWorld(true); o.traverse((x) => { if (x.isMesh) { x.castShadow = x.receiveShadow = true; x.frustumCulled = false; } });
+  const box = new THREE.Box3().setFromObject(o, true), c = box.getCenter(new THREE.Vector3()), size = box.getSize(new THREE.Vector3()).length(), y = yaw * Math.PI / 180, p = pitch * Math.PI / 180;
+  const cam = new THREE.PerspectiveCamera(14, W / H, 0.1, 1000), dir = new THREE.Vector3(Math.sin(y) * Math.cos(p), Math.sin(p), Math.cos(y) * Math.cos(p)); cam.position.copy(c).addScaledVector(dir, size * 4); cam.lookAt(c); cam.updateMatrixWorld();
+  sun.position.copy(c).add(new THREE.Vector3(0.9, 1.5, 0.5).multiplyScalar(size)); sun.target.position.copy(c); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.02; Object.assign(sun.shadow.camera, { left: -size * .6, right: size * .6, top: size * .6, bottom: -size * .6, far: size * 4 }); s.add(sun, sun.target);
+  // tight framing from the projected posed vertices
+  const v = new THREE.Vector3(), b = [1, -1, 1, -1]; o.traverse((x) => { if (!x.isMesh) return; for (let i = 0, n = x.geometry.attributes.position.count; i < n; i += 5) { x.getVertexPosition(i, v).applyMatrix4(x.matrixWorld).project(cam); b[0] = Math.min(b[0], v.x); b[1] = Math.max(b[1], v.x); b[2] = Math.min(b[2], v.y); b[3] = Math.max(b[3], v.y); } });
+  const k = Math.max((b[1] - b[0]), (b[3] - b[2])) / 2 * 1.05; cam.setViewOffset(W, H, W / 2 * (1 + (b[0] + b[1]) / 2 - k), H / 2 * (1 - (b[2] + b[3]) / 2 - k), W * k, H * k); cam.updateProjectionMatrix();
+  await r.compileAsync(s, cam); r.render(s, cam); return r.domElement.toDataURL('image/webp', 0.86);
+};
+window.photo = async (b64, w, h) => { const i = new Image(); i.src = 'data:image/jpeg;base64,' + b64; await i.decode(); const c = document.createElement('canvas'); c.width = w; c.height = h; const k = Math.max(w / i.width, h / i.height); c.getContext('2d').drawImage(i, (w - i.width * k) / 2, 0, i.width * k, i.height * k); return c.toDataURL('image/webp', 0.82); };
+window.__ready = true;
+</script></body></html>

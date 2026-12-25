@@ -1,0 +1,362 @@
+// State machine and frame loop: boot -> menu -> calibrate -> ride -> fork -> transition -> ... -> results.
+import * as THREE from 'three';
+import { BIOMES, START } from '../biomes.js';
+import { emit, on } from '../bus.js';
+import { createPlayer, place, step, collide, hit, clamp, damp, lerp, smooth } from './physics.js';
+import { planLeg, createBot, nextRow, signFor, FORK_FROM, FORK_LOCK } from './plan.js';
+import { buildObstacles, disposeObstacles, tickLava } from './obstacles.js';
+import { createFx, createPickups } from './fx.js';
+import { createHerd, legSpecies, LENGTH } from './herd.js';
+import { createRig } from './rig.js';
+import { createSight } from './sight.js';
+import * as rules from './rules.js';
+
+const DUST = { jungle_river: '#6f6a4c', banyan: '#6b5a40', karst_lagoon: '#b9ad8c', red_canyon: '#b8683f', savanna: '#b98f5a', cliff_caves: '#a39c88', cloud_valley: '#9a957f', volcano: '#4a4340' };
+const MIST = { red_canyon: '#e9d3bd', savanna: '#f0cfa2', volcano: '#7a5a4e' };
+const NEXT_TIME = { jump: 'Lần sau nhảy qua nhé', duck: 'Lần sau cúi thấp nhé', flap: 'Lần sau đập cánh nhé', left: 'Lần sau né sang trái nhé', right: 'Lần sau né sang phải nhé' };
+const idle = () => new Promise((r) => { const c = new MessageChannel(); c.port1.onmessage = r; c.port2.postMessage(0); });
+
+export async function startGame(mods, { canvas, uiRoot, video, fatal }) {
+  const q = new URLSearchParams(location.search), auto = q.has('autostart');
+  const ui = mods.createUI(uiRoot), audio = mods.createAudio();
+  on('ui:volume', ({ v }) => audio.setVolume(q.has('mute') ? 0 : v)); // registered before the first await: the UI sends the stored volume at once
+  let storage = null; try { storage = localStorage; } catch { storage = { getItem: () => null, setItem() {} }; }
+  const save = rules.loadSave(storage);
+
+  // Real progress: every loader reports into its own share.
+  const share = { world: [0.2, 0], flora: [0.3, 0], dinos: [0.2, 0], leg: [0.3, 0] };
+  let label = 'Đánh thức thế giới tiền sử', shown = -1;
+  const progress = (k, v, text) => { share[k][1] = Math.max(share[k][1], clamp(v || 0, 0, 1)); if (text) label = text; const p = Object.values(share).reduce((a, [w, x]) => a + w * x, 0); if (p - shown > 0.004 || p === 1) { shown = p; ui.show('loading', { progress: p, label }); } };
+  progress('world', 0);
+
+  let renderer;
+  try { renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', stencil: false }); } catch (e) { console.error(e); fatal('Trình duyệt này không mở được đồ hoạ 3D (WebGL 2). Hãy bật tăng tốc phần cứng hoặc dùng Chrome, Edge, Safari bản mới.'); return; }
+  renderer.info.autoReset = false;
+  let lost = false;
+  canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); lost = true; audio.pause(true); fatal('Card đồ hoạ vừa ngắt kết nối. Tải lại trang để chơi tiếp, tiến trình của bạn đã được lưu.'); bank(); });
+
+  const quality = q.get('quality') ?? ((navigator.hardwareConcurrency ?? 8) < 6 ? 'medium' : 'high');
+  const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(68, innerWidth / innerHeight, 0.12, 6000);
+  scene.add(camera);
+
+  // ---- resolution scaling ----
+  const res = { max: Math.min(devicePixelRatio || 1, quality === 'low' ? 1 : 1.5), min: 0.6, dpr: 1, cap: 9, avg: 16.7, hold: 3, good: 0, from: 0, was: 0, tick: 99, fails: 0 }; // tick = shortest time between two pictures seen so far: the refresh interval of the display
+  res.dpr = Math.min(res.max, 1.15);
+  // Reallocating the canvas blocks for 120-420 ms, so only a new window size does that. Adaptive steps change the targets inside world.resize(); its last pass scales the picture to the canvas.
+  const setRatio = renderer.setPixelRatio, setSize = renderer.setSize; renderer.setPixelRatio = renderer.setSize = () => {};
+  function scale() { world.resize(innerWidth, innerHeight, res.dpr); dirty = true; }
+  function resize() { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); setRatio.call(renderer, Math.max(res.dpr, res.max)); setSize.call(renderer, innerWidth, innerHeight, false); scale(); }
+  function adapt(ms, dt) {
+    if (state === 'transition' || state === 'boot' || q.has('dpr')) return;
+    if (ms > 6) res.tick = Math.min(res.tick, ms);
+    res.avg += (Math.min(ms, 60) - res.avg) * 0.04; res.hold -= dt; if (res.hold > 0) return;
+    const goal = Math.max(16.7, Math.min(res.tick, 40)); let to = res.dpr, hold = 2.5; // a 50 Hz display or a browser saving power at 30 is not slow
+    if (res.avg > goal * 1.15) {
+      // A smaller picture that did not help means something else is slow: go back to the sharp one and leave it for a while.
+      if (res.from && res.avg > res.was * 0.93) { to = res.from; res.from = 0; hold = 15 * 2 ** Math.min(res.fails++, 4); } else { res.from = res.dpr; res.was = res.avg; to = Math.max(res.min, res.dpr * (res.avg > goal * 1.55 ? 0.8 : 0.9)); }
+    } else { res.from = 0; if (res.avg < goal * 1.036 && (res.good += dt) > 6) to = Math.min(res.max, res.cap, res.dpr * 1.08); }
+    if (to === res.dpr) return;
+    if (to < res.dpr) res.cap = res.dpr * 0.97; else res.cap = Math.max(res.cap, to); // a size that did not hold 60 fps is not tried again
+    res.dpr = to; res.hold = hold; res.good = 0; res.avg = goal * 1.05; scale();
+  }
+
+  let state = 'boot', stage = null, run = null, mode = 'explore', dirty = true, control = 'keyboard';
+  const player = createPlayer(), wp = new THREE.Vector3(), rt = new THREE.Vector3();
+  const sound = (name, obj, gain = 1, more) => { let pan = 0, distance = 0; if (obj) { obj.getWorldPosition(wp).sub(camera.position); rt.set(1, 0, 0).applyQuaternion(camera.quaternion); distance = wp.length(); pan = clamp(wp.dot(rt) / Math.max(distance, 1), -1, 1); } audio.play(name, { pan, gain, distance, ...more }); };
+
+  const flora = await mods.loadFlora(renderer, (v) => progress('flora', v, 'Trồng rừng cổ đại')); progress('flora', 1);
+  const world = await mods.createWorld({ renderer, scene, camera, quality, flora, onProgress: (v) => progress('world', v) }); progress('world', 1, 'Gọi khủng long về');
+  const startId = BIOMES[q.get('biome')] ? q.get('biome') : START;
+  // Species are loaded per leg and dropped when no longer needed: 2048 px skins of all ten would not fit the texture budget.
+  const packs = new Map(), dinos = { spawn: (id) => packs.get(id).spawn(id) };
+  async function needSpecies(ids, onP) { let n = 0; await Promise.all(ids.filter((id) => !packs.has(id)).map(async (id, i, all) => { packs.set(id, await mods.loadDinos(renderer, [id])); onP?.(++n / all.length); })); }
+  const dropSpecies = (keep) => { for (const [id, k] of packs) if (id !== 'mount' && !keep.includes(id)) { k.dispose?.(); for (const s of Object.values(k.kinds ?? {})) { s.scene.traverse((o) => o.geometry?.dispose()); s.lod1?.geometry.dispose(); for (const d of s.pool) d.skeleton.dispose(); } packs.delete(id); } };
+  await needSpecies(['mount', ...legSpecies(BIOMES[startId])], (v) => progress('dinos', v)); progress('dinos', 1, 'Dựng ' + BIOMES[startId].name);
+  const fx = createFx(scene, sound, mods.LATE ?? 0), mount = packs.get('mount').mount(), rig = createRig(scene, camera, mount, world.sun);
+  fx.whoosh = (...a) => audio.whoosh?.(...a); fx.shake = (a, at) => rig.shake(at ? a * clamp(1.2 - at.distanceTo(camera.position) / 45, 0, 1) : a);
+  res.dpr = +(q.get('dpr') ?? res.dpr); resize(); const sight = createSight(renderer, camera, () => world.post.target().depthTexture);
+  addEventListener('resize', resize);
+
+  // ---- stage = one leg with everything the game adds to it ----
+  function makeEnv(leg, biome) {
+    const ring = Array.from({ length: 64 }, () => ({})); let i = 0;
+    return { length: leg.length, sections: biome.sections, waterY: leg.waterY, solids: leg.solids ?? leg.layout?.solids ?? [], stages: leg.stages ?? leg._?.L?.stages ?? [], cruise: biome.cruise, meadow: leg.meadow ?? leg._?.L?.meadow, crosser: 'parasaurolophus', cx: (s) => leg.cx(s), groundY: (x, z) => leg.groundY(x, z), corridor: (s) => leg.corridor(clamp(s, 0, leg.length), ring[i = (i + 1) & 63]) };
+  }
+  async function populate(st, seed) {
+    const biome = BIOMES[st.id], explore = mode === 'explore', root = new THREE.Group();
+    let t0 = performance.now(); const slice = async () => { if (performance.now() - t0 > 7) { await idle(); t0 = performance.now(); } };
+    st.root = root; root.visible = false; scene.add(root);
+    st.plan = planLeg(st.id, biome, seed, st.env, { explore });
+    st.obstacles = await buildObstacles(st.plan, st.env, st.id, { flora, dinos, root, slice, leg: st.leg });
+    st.pickups = createPickups(st.plan, st.env, root, mods.LATE ?? 0); await slice();
+    st.herd = await createHerd(st.id, biome, st.plan, st.env, seed, { dinos, root, fx, flora, placed: st.leg._?.placed, slice }); await slice();
+    st.cast = [...st.herd.bodies.map((b) => ({ id: b.id, object: b.object, len: LENGTH[b.id], waterY: st.env.waterY })), ...st.obstacles.flatMap((x) => x.o.items.filter((i) => i.d).map((i) => ({ id: i.d.id ?? st.env.crosser, object: i.d.object, group: x.group, len: LENGTH[i.d.id] ?? 9, waterY: st.env.waterY })))];
+    await warm(root);
+    st.row = 0; st.from = 0;
+  }
+  // Compile shaders and upload buffers off screen, in a target of the same type as the world's scene pass.
+  const warmRT = new THREE.WebGLRenderTarget(8, 8, { type: THREE.HalfFloatType });
+  async function warm(root) {
+    root.visible = true; const objs = []; root.traverse((o) => { if (o.isMesh || o.isPoints || o.isGroup) { objs.push([o, o.visible, o.frustumCulled]); o.visible = true; o.frustumCulled = false; } });
+    const cam = camera.clone(false); cam.layers.enableAll(); const auto = renderer.shadowMap.autoUpdate;
+    renderer.setRenderTarget(warmRT); const ready = renderer.compileAsync(root, cam, scene); renderer.setRenderTarget(null); await ready;
+    const kids = root.children.slice(); for (const k of kids) k.visible = false;
+    for (let i = 0; i < kids.length; i += 4) {
+      for (let j = i; j < Math.min(i + 4, kids.length); j++) kids[j].visible = true;
+      const hidden = scene.children.filter((c) => c !== root && !c.isLight && c.visible); for (const c of hidden) c.visible = false;
+      renderer.shadowMap.autoUpdate = false; renderer.setRenderTarget(warmRT); renderer.render(scene, cam); renderer.setRenderTarget(null); renderer.shadowMap.autoUpdate = auto;
+      for (const c of hidden) c.visible = true;
+      for (let j = i; j < Math.min(i + 4, kids.length); j++) kids[j].visible = false;
+      root.visible = false; if (stage) await new Promise(requestAnimationFrame); root.visible = true;
+    }
+    for (const [o, v, f] of objs) { o.visible = v; o.frustumCulled = f; } root.visible = false;
+  }
+  function clear(st) { if (!st?.root) return; st.herd.dispose(); disposeObstacles(st.obstacles); st.pickups.dispose(); flora.disposeGroup?.(st.root); st.root.removeFromParent(); st.root = null; }
+  let loading = null;
+  async function loadStage(id, seed, onProgress) {
+    const skins = needSpecies(legSpecies(BIOMES[id])), leg = await world.loadLeg(id, seed, (v) => onProgress?.(v * 0.8)); await skins; onProgress?.(0.88);
+    const st = { id, leg, env: makeEnv(leg, BIOMES[id]) }; if (!stage) world.activate(leg); await populate(st, seed); onProgress?.(1); return st;
+  }
+  function activate(st, s = 0) {
+    const old = stage; stage = st; world.activate(st.leg); st.root.visible = true;
+    if (old && old !== st) { clear(old); world.disposeLeg(old.leg); dropSpecies(legSpecies(BIOMES[st.id])); }
+    fx.dustColor.set(DUST[st.id]); place(player, st.env, s); st.herd.reset(); rig.snap(); audio.setBiome(st.id); if (world.sun) fx.uniforms.uLight.value.copy(world.sun.color).multiplyScalar(world.sun.intensity * 0.12); forkLean = 0; chosen = null; reveal = 1.5; bot = newBot(); hints = hintT = missed = 0; hintIn = 5;
+  }
+
+  // ---- species discovery: the name belongs to an animal the player plainly sees: the largest clear one near the middle that has no name yet in this ride.
+  // It appears while no instruction is due and only if the animal stays in view long enough to read it; it goes when the animal does.
+  const CARD = 2.6, READ = 1.8, card = uiRoot.querySelector('.species');
+  let cardFor = 0, cardOf = null, gone = 0, slow = 0, clock = 0, lookIn = 0; const onScreen = [];
+  // Distance ahead and closing speed of everything in the cast: animals that run or fly along stay, standing ones are passed.
+  function follow(dt) { for (const c of stage.cast) { if (!c.object.visible) { c.ahead = null; continue; } const d = -c.object.getWorldPosition(wp).z - player.s; c.closing = c.ahead == null ? player.speed : c.closing + ((c.ahead - d) / dt - c.closing) * damp(6, dt); c.ahead = d; c.side = Math.abs(wp.x - camera.position.x); c.below = Math.max(0, camera.position.y - wp.y - c.len * c.object.scale.x * 0.5); } }
+  const stays = (c) => (c.ahead + c.len * 0.25 - Math.max(c.side * 0.75, c.below * 2.5)) / Math.max(c.closing, 1); // seconds until its front half leaves the picture at the side or behind the mount below; discovery slows time, so the player sees it for longer
+  const inView = () => { onScreen.length = 0; for (const c of stage.cast) if (c.object.visible && (c.group?.visible ?? true)) onScreen.push(c); return onScreen; };
+  function discover(dt, row) {
+    follow(dt);
+    if (cardFor > 0) { // the UI fades it out over the rest
+      cardFor -= dt; const o = cardOf.object; o.getWorldPosition(wp).project(camera); gone = !o.visible || Math.abs(wp.z) > 1 || Math.abs(wp.x) > 1.05 || wp.y > 1.05 || stays(cardOf) < 0 ? gone + dt : 0;
+      if (cardFor < 0.4 || gone > 0.2) { if (card) card.hidden = true; cardFor = Math.min(cardFor, 0.4); } return;
+    }
+    if ((lookIn -= dt) > 0 || state !== 'ride' || prompt || stage.herd.passing || player.s > stage.env.length - FORK_FROM - 60) return; lookIn = 0.25;
+    // The next instruction may start 1.6 s before its row at the latest: what is left until then is for the card, and it must be long enough to read a name.
+    const room = row && row.s > player.s - 4 && (row.prompt || row.act === 'steer') ? (row.s - player.s) / player.speed - (row.prompt === 'flap' ? 3.2 : 1.6) : CARD; if (room < READ) return;
+    { const edge = stage.env.sections[0].to - player.s; if (player.mode === 'run' && edge < player.speed * (CARD + 2.4)) return; }
+    const list = inView().filter((c) => c.ahead > 0 && c.ahead < 26 * c.len); if (!list.some((c) => !run.species.includes(c.id) && stays(c) > 1.2)) return; tempted = clock;
+    const st = stage; sight.look(list).then((seen) => {
+      for (const v of seen) v.mark = Math.sqrt(v.height * v.width) * v.clear * (1 - 0.45 * Math.abs(v.x)) * (v.id === 'pteranodon' ? 0.3 : 1); // pterosaurs fly along and can wait, the others are passed
+      // Only species without a name yet compete: the pterosaurs that fly along would otherwise keep the first place for good.
+      const best = seen.filter((v) => !run?.species.includes(v.id) && v.height >= (v.id === 'pteranodon' ? 0.16 : 0.12) && v.clear > 0.42 && v.inside > 0.6 && Math.abs(v.x) < 0.7).sort((a, b) => b.mark - a.mark)[0];
+      if (best && stays(best.of) > 1.2 && st === stage && state === 'ride' && !prompt && cardFor <= 0 && !st.herd.passing) onSpecies(best.id, best.of, Math.min(CARD, room - 0.1));
+    }, () => {});
+  }
+  function onSpecies(id, of, secs) {
+    const first = !save.species[id]; if (!rules.addSpecies(run, id)) return; rules.keep(save, 'species', id, storage);
+    cardFor = secs; cardOf = of; gone = 0; ui.species(id); sound('discover'); emit('game:species', { id, first }); slow = first ? 1.3 : 0.6;
+  }
+
+  // ---- input: camera and keyboard work side by side ----
+  const kb = mods.createKeyboard(); kb.start(); let pose = null, poseReady = null, forced = null, missing = 0, here = 1, returning = false;
+  const inp = { steer: 0, lift: 0, jump: false, flap: false, power: 0.4, duck: false, glide: false }, seen = { k: [0, 0], p: [0, 0] };
+  const newBot = () => createBot({ late: 0.12, noise: 0.16, seed: 7 }); let bot = newBot();
+  function readInput(dt, row, autopilot) {
+    if (autopilot || q.has('bot')) { Object.assign(inp, bot(player, row, dt, chosen ? chosen.dir * 0.8 : 0)); }
+    else { inp.steer = inp.lift = 0; inp.jump = inp.flap = inp.duck = inp.glide = false; }
+    if (autopilot) return;
+    for (const [src, last, cam] of [[kb.input, seen.k, false], [control === 'camera' ? pose?.input : null, seen.p, true]]) {
+      if (!src) continue;
+      inp.steer = clamp(inp.steer + src.steer, -1, 1); inp.lift = clamp(inp.lift + src.lift, -1, 1);
+      if (src.flap !== last[1]) inp.power = cam ? src.flapPower : 0.4; inp.jump ||= src.jump !== last[0]; inp.flap ||= src.flap !== last[1] || (player.mode === 'fly' && src.jump !== last[0]); last[0] = src.jump; last[1] = src.flap;
+      inp.duck ||= src.duck || (!cam && player.mode === 'run' && src.lift < -0.5); inp.glide ||= src.glide;
+    }
+    if (forced) { Object.assign(inp, forced); delete forced.jump; delete forced.flap; }
+  }
+
+  // ---- ride ----
+  const hud = { score: 0, amber: 0, lives: 3, mode, s: 0, length: 1, speed: 0, altitude: 0, biomeName: '', combo: 1 }, aim = { u: 0, y: null, w: 1, h: 1, ds: 0, over: 0 };
+  let prompt = null, forkLean = 0, chosen = null, reveal = 0, hurt = 0, fade = 1, dustT = 0, lastStep = 0, endHold = 0, dying = 0, missed = 0, missedSign = null, hintT = 0, hintIn = 0, hints = 0, shownNote = null, tempted = -9;
+  const fadeColor = new THREE.Color('#dfe6e6');
+  // The ring around a jump or duck sign closes when it is time to move.
+  const setPrompt = (k, note, secs) => { if (k !== prompt) { prompt = k; ui.prompt(k, { note, secs }); } };
+  function onPlayer(type, v) {
+    if (state === 'menu') return;
+    if (type === 'jump') { sound('jump'); emit('game:jump'); rig.kick(-1.6); fx.dustAt(wx(), player.y, -player.s + 0.5, 6, 0.7); }
+    else if (type === 'land') { sound('land', null, 0.5 + v * 0.5); emit('game:land'); rig.kick(2.2 + v * 3.4); rig.shake(0.12 + v * 0.2); fx.dustAt(wx(), player.y, -player.s - 1, 14, 0.9, 2.6); }
+    else if (type === 'takeoff') { sound('flap'); if (v) { sound('ring', null, 0.6); run.score += 100; ui.toast('Cất cánh hoàn hảo! +100'); } rig.kick(-2.5); emit('game:flap'); }
+    else if (type === 'flap') { sound('flap', null, 0.6 + 0.6 * inp.power); emit('game:flap'); rig.kick(-0.4 - 0.7 * inp.power); }
+  }
+  const wx = () => stage.env.cx(player.s) + player.u;
+  function onPickup(kind, x, y, z) {
+    if (kind === 'amber') { rules.addPickup(run); sound('amber', null, 0.8); emit('game:amber', { n: run.amber }); fx.burst('spark', x, y, z, 7, 2.6, 0.45, 0.05, '#ff9a2a', 1); } else { rules.addRing(run); player.boost = 1.7; sound('ring'); emit('game:ring'); fx.burst('drop', x, y, z, 24, 6, 0.6, 0.06, '#eaf6ff', 0.6); }
+  }
+  function ride(dt, autopilot) {
+    const { env, plan } = stage, p = player, play = !!run && !autopilot;
+    stage.row = nextRow(plan.rows, p, stage.row); const row = play || q.has('bot') ? plan.rows[stage.row] : null; if (play) discover(dt, row);
+    readInput(dt, row, autopilot);
+    if (row) { aim.u = row.gap.u; aim.y = row.gap.y; aim.w = row.gap.w; aim.h = row.gap.h; aim.over = row.gap.over; aim.ds = row.s - p.s; }
+    if (chosen) { aim.u = chosen.dir * env.corridor(p.s).half * 0.6; aim.y = null; aim.w = 1; aim.ds = 12; }
+    const assist = mode === 'explore' ? 1 : 0.5, n = dt > 0.02 ? 2 : 1;
+    for (let i = 0; i < n; i++) { step(p, inp, env, dt / n, row || chosen ? aim : null, assist, onPlayer); inp.jump = inp.flap = false; }
+    if (p.s > env.length - 6) p.s = env.length - 6;
+
+    if (play && state !== 'transition') {
+      const r = collide(p, plan.obstacles, dt);
+      if (r === 'hit') {
+        const soft = mode === 'explore', sign = row?.prompt ?? (row && row.gap.u < p.u ? 'left' : 'right');
+        hit(p, soft); rules.addHit(run); hurt = soft ? 0 : 1; rig.shake(soft ? 0.4 : 0.85); rig.kick(soft ? 1.8 : 3); sound('hit', null, soft ? 0.5 : 1); emit('game:hit', { kind: p.hitKind }); fx.dustAt(wx(), p.y + 1, -p.s - 1.5, 12, 0.8, 3);
+        missed = 1.9; missedSign = sign; setPrompt(null);
+        if (run.over) { dying = 0.001; slow = 1.6; }
+      } else if (r === 'near') { rules.addNear(run); ui.toast('Sát nút! +' + 25 * run.combo); sound('ring', null, 0.35); }
+      // Telegraph: 1.8-2.5 s ahead, longer for small children.
+      const edge = (env.sections[0].to < env.length ? env.sections[0].to : 1e9) - p.s, tt = row ? (row.s - p.s) / p.speed : 99; const k = p.mode === 'run' && edge < p.speed * 2.2 ? 'flap' : signFor(p, row, mode === 'explore' ? 2.5 : 2);
+      const due = state === 'fork' || (cardFor > 0 && k !== 'flap') ? null : k; let note = null;
+      // After a bump: what would have helped. On long clear stretches: arms out to glide, twice a leg.
+      missed -= dt; hintT -= dt; hintIn -= dt; if (inp.glide) hintT = Math.min(hintT, 0.4);
+      if (state === 'ride' && !due && missed <= 0 && hintT <= 0 && hintIn < 0 && hints < 2 && p.mode === 'fly' && p.air > 1.5 && tt > 4.6 && cardFor <= 0 && !stage.herd.passing && clock - tempted > 1 && !inp.glide) { hintT = 2.4; hintIn = 14; hints++; }
+      let show = due; if (!due && state === 'ride') { if (missed > 0 && !run.over && cardFor <= 0) { show = missedSign; note = NEXT_TIME[show]; } else if (hintT > 0) show = 'glide'; }
+      if (note !== shownNote) { shownNote = note; prompt = null; } setPrompt(show, note, due === 'jump' || due === 'duck' ? tt - 0.35 : 0);
+    }
+    for (const it of stage.obstacles) { const d = it.o.s - p.s, v = d > -14 && d < 330; it.group.visible = v; if (v) it.update?.(p, dt, fx, camera); }
+    stage.pickups.update(p, dt, clock, fx, play && state !== 'transition' ? onPickup : () => {});
+    stage.herd.update(p, dt, camera, play && state === 'ride' && !prompt && cardFor <= 0 && !dying && here > 0 && reveal <= 0);
+
+    // Dust under the gallop, spray when skimming water.
+    if (p.mode === 'run' && p.grounded) { const st = Math.floor(p.phase * 2); if (st !== lastStep) { lastStep = st; fx.dustAt(wx() + (st % 2 ? 0.7 : -0.7), p.y, -p.s - 0.6, 3, 0.55, 1.2); if (play) sound('footstep', null, 0.5); } }
+    else if (p.mode === 'fly' && env.waterY != null && p.y - env.waterY < 4.2 && env.groundY(wx(), -p.s) < env.waterY && (dustT -= dt) < 0) { dustT = 0.03; const side = Math.random() < 0.5 ? -1 : 1; fx.drop(wx() + side * (2.4 + Math.random()), env.waterY + 0.1, -p.s - 4 - Math.random() * 3, side * 1.5, 1.5 + Math.random() * 2.5, -p.speed * 0.5, 0.06); }
+  }
+  function forkAndEnd(dt) {
+    const { env, id } = stage, next = BIOMES[id].next, left = env.length - player.s;
+    if (state === 'ride' && left < FORK_FROM) { state = 'fork'; if (next.length) { emit('game:fork', { left: next[0], right: next[1] ?? next[0] }); sound('fork', null, 0.7); } }
+    if (state !== 'fork') return;
+    if (next.length > 1) {
+      const point = control === 'camera' && pose ? pose.input.point : 0;
+      forkLean += (clamp(player.u / (env.corridor(player.s).half * 0.55) + inp.steer * 0.45 + point * 0.6, -1, 1) - forkLean) * damp(3, dt); ui.fork(next[0], next[1], forkLean);
+    }
+    if (left > FORK_LOCK) return;
+    rules.endLeg(run, id, env.length); rules.keep(save, 'biomes', id, storage); state = 'transition'; setPrompt(null); endHold = 0;
+    if (!next.length) { run.finished = true; chosen = { dir: 0, id: null }; return; }
+    const i = next.length > 1 && forkLean > 0 ? 1 : 0; chosen = { dir: next.length > 1 ? i * 2 - 1 : 0, id: next[i] };
+    ui.fork(null); sound('ui_ok'); ui.toast('Tiến vào ' + BIOMES[chosen.id].name);
+    share.leg[1] = 0; loading = null; loadStage(chosen.id, (Math.random() * 1e6) | 0, (v) => { share.leg[1] = v; }).then((st) => { loading = st; }, failed);
+  }
+  const failed = (e) => { console.error(e); fatal('Không tải được chặng đường tiếp theo. Hãy kiểm tra mạng rồi tải lại trang.'); };
+  function transition(dt) {
+    const left = stage.env.length - player.s; fadeColor.set(MIST[stage.id] ?? '#dfe6e6'); fade = Math.max(fade, smooth(75, 14, left));
+    if (left > 14) return; endHold += dt; fade = 1;
+    if (run.finished) { if (endHold > 0.4) finish(); return; }
+    if (loading) { const st = loading; loading = null; activate(st); state = 'ride'; ui.show('ride'); emit('game:leg', { id: st.id }); if (pauseNext) { pauseNext = false; pause(); } } else if (endHold > 0.7) ui.show('loading', { progress: share.leg[1], label: 'Bay tới ' + BIOMES[chosen.id].name });
+  }
+  function finish() {
+    const record = rules.mergeRun(save, run, storage), data = { ...run, goals: rules.goals(run), record, best: save.best, save };
+    sound('win'); emit('game:results', data); state = 'results'; setPrompt(null); ui.show('results', data); run = null; home();
+  }
+  // Menu backdrop: the first leg, flown by the bot without obstacles.
+  let homing = null, homeShow = null; // the first leg while it is being built: a new ride waits for it instead of building a second one
+  function home() {
+    const open = () => { fade = 1; chosen = null; for (const it of stage.obstacles) it.o.kind !== 'brachio_gate' && (it.o.done = true); };
+    if (homing) return; if (stage.id === startId) { place(player, stage.env, 0); stage.herd.reset(); rig.snap(); reveal = 1.5; return open(); }
+    homing = loadStage(startId, 11, (v) => homeShow?.(v)).then((st) => { activate(st, 0); open(); }, failed).finally(() => { homing = homeShow = null; });
+  }
+
+  // ---- UI actions ----
+  let starting = false, ticket = 0; // going back to the camp voids a start that still waits for the camera prompt or the model
+  async function start(o = {}) {
+    if (starting) return; starting = true; const mine = ++ticket, stale = () => mine !== ticket;
+    try {
+      audio.unlock(); mode = o.mode === 'challenge' ? 'challenge' : 'explore'; control = o.control === 'camera' && !q.has('nocam') ? 'camera' : 'keyboard';
+      if (control === 'camera' && !(await openCamera(o.seated, o.again, stale))) { if (stale()) return; control = 'keyboard'; emit('pose:off', {}); ui.toast('Chơi bằng bàn phím: mũi tên để bay, phím cách để nhảy, Shift để cúi.'); }
+      await begin(startId, 0);
+    } catch (e) { if (!stale()) failed(e); } finally { if (!stale()) starting = false; }
+  }
+  // The camera or the tracker is gone in the middle of things: the keyboard takes over, and a ride waits until the player has read why.
+  function cameraOff(text) {
+    if (state === 'menu' || control !== 'camera') return; control = 'keyboard'; here = 1; missing = 0; returning = false; emit('pose:off', { text });
+    if (state === 'ride' || state === 'fork') pause(); else if (state === 'transition') ui.toast('Chơi tiếp bằng bàn phím.');
+  }
+  async function openCamera(seated, again, stale) {
+    if (again && pose?.live) { seen.p[0] = pose.input.jump; seen.p[1] = pose.input.flap; return true; } // still running and calibrated
+    state = 'calibrate'; ui.show('calibrate', { step: 'camera' });
+    const status = (code) => { const msg = mods.STATUS_TEXT?.[code]; if (code === 'ended' || (code === 'error' && pose?.live)) return cameraOff(msg); if (state === 'calibrate') { if (code === 'found') ui.show('calibrate', { step: 'hold' }); else if (code === 'lost') ui.show('calibrate', { step: 'stand' }); else if (msg && !['loading', 'camera', 'ready'].includes(code)) ui.toast(msg); } };
+    try { poseReady ??= mods.createPose({ video, onStatus: status }); pose = await poseReady; } catch (e) { console.error(e); poseReady = null; return false; }
+    if (stale()) return false; if (seated !== undefined) pose.setSeated(!!seated);
+    if (!(await pose.start()) || stale()) return false;
+    ui.show('calibrate', { step: 'stand' }); if (!(await pose.calibrate()) || stale()) return false;
+    ui.show('calibrate', { step: 'done' }); sound('ui_ok'); await new Promise((r) => setTimeout(r, 700));
+    if (!stale() && pose.live) await ui.tutorial?.();
+    seen.p[0] = pose.input.jump; seen.p[1] = pose.input.flap; return !stale() && pose.live;
+  }
+  async function begin(id, s) {
+    const seed = +(q.get('seed') ?? (Math.random() * 1e6) | 0), show = (v) => ui.show('loading', { progress: v, label: 'Dựng ' + BIOMES[id].name });
+    fadeColor.set('#dfe6e6'); state = 'boot'; fade = 1; if (!auto) show(0); if (homing) { homeShow = show; await homing; }
+    if (stage?.id === id) { clear(stage); await populate(stage, seed); stage.root.visible = true; activate(stage, s); } else activate(await loadStage(id, seed, show), s);
+    seen.k[0] = kb.input.jump; seen.k[1] = kb.input.flap;
+    run = rules.newRun(mode); hud.mode = mode; hurt = dying = 0; cardFor = lookIn = 0; if (card) card.hidden = true; missing = 0; here = 1; pauseNext = false; state = 'ride'; ui.show('ride'); emit('game:leg', { id });
+  }
+  let before = 'ride', pauseNext = false; // asked for between two legs: the next one starts paused
+  function pause() { if (state === 'transition' && !run?.finished) { if (!pauseNext) ui.toast('Sẽ tạm dừng khi tới nơi.'); pauseNext = true; } if (!['ride', 'fork'].includes(state)) return; before = state; here = 1; missing = 0; returning = false; state = 'pause'; setPrompt(null); ui.show('pause'); audio.pause(true); }
+  function resume() { if (state !== 'pause') return; state = before; ui.show('ride'); audio.pause(false); last = performance.now(); seen.k[0] = kb.input.jump; seen.k[1] = kb.input.flap; }
+  // Whatever the player collected is kept, however the ride ends.
+  function bank() { if (run) rules.mergeRun(save, run, storage); run = null; }
+  const toMenu = () => { ticket++; starting = false; bank(); hurt = dying = slow = missed = 0; here = 1; returning = false; setPrompt(null); ui.fork(null); pose?.stop(); audio.pause(false); state = 'menu'; ui.show('menu', { save }); home(); };
+  on('ui:start', start); on('ui:pause', pause); on('ui:resume', resume); on('ui:quit', toMenu); on('ui:again', () => { ui.fork(null); start({ mode, control, again: true }); });
+  on('ui:recalibrate', async () => { if (pose && control === 'camera' && await pose.calibrate()) ui.toast('Đã căn lại tư thế'); });
+  addEventListener('keydown', (e) => { if (e.repeat) return; if (e.code === 'Escape' || e.code === 'KeyP') state === 'pause' ? resume() : pause(); });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) { pause(); audio.pause(true); } else { last = performance.now(); if (state !== 'pause') audio.pause(false); } });
+
+  // ---- frame ----
+  let last = performance.now(), frames = 0, js = 0, fps = 60, spd = 0; const info = { calls: 0, triangles: 0 }, FX = { speed: 0, fade: 1, fadeColor, hurt: 0 }, AU = { speed: 0, airborne: false, altitude: 0, wingPhase: 0, nearWater: 0 };
+  let timeScale = 1;
+  let manual = false;
+  function frame(now) {
+    if (lost) return; requestAnimationFrame(frame);
+    const ms = now - last; if (document.hidden) return; last = now; if (!manual) advance(ms, true);
+  }
+  function advance(ms, draw) {
+    if (!stage || state === 'boot') return;
+    if (control === 'camera' && pose && (run || state === 'calibrate' || state === 'results')) ui.camera(video, pose.input, pose.landmarks); // preview, tutorial and hands-free menus
+    if (state === 'calibrate' || state === 'results') return; // covered by the UI: leave the GPU to the pose tracker
+    if (state === 'pause') { if (dirty) { dirty = false; world.render(0); } return; }
+    dirty = false; const t0 = performance.now(), raw = Math.min(ms / 1000, 0.05); adapt(ms, raw); fps += (1000 / Math.max(ms, 1) - fps) * 0.05;
+    renderer.info.reset();
+    // Time: discovery and hits slow it briefly; it stops gently when the player leaves the picture.
+    slow = Math.max(0, slow - raw);
+    if (control === 'camera' && run && !dying && state !== 'transition') { // a sign stays up while the clock stands still, and three seconds are counted before it runs again
+      missing = pose?.input.present ? 0 : missing + raw;
+      if (here ? missing > 1.2 : returning && missing > 0.6) { here = 0; returning = false; ui.away(true); } else if (!here && !returning && missing === 0) { returning = true; ui.away(false, () => { here = 1; returning = false; }); }
+    }
+    timeScale += ((slow > 0 ? 0.42 : 1) * (here || state === 'transition' ? 1 : 0) - timeScale) * damp(here ? 7 : 2.5, raw);
+    const dt = Math.max(1e-4, raw * timeScale); clock += dt; tickLava(dt);
+    const autopilot = state === 'menu';
+    ride(dt, autopilot || (state === 'transition'));
+    if (autopilot && player.s > stage.env.length - 230) { fade = Math.min(1, fade + raw * 1.4); if (fade === 1) { place(player, stage.env, 0); stage.herd.reset(); rig.snap(); reveal = 1.5; } } else if (state === 'transition') transition(dt); else if (reveal > 0) { reveal -= raw; fade = smooth(0, 1.2, reveal); } else fade = Math.max(0, fade - raw * 2);
+    if (run) { run.time += dt; if (state !== 'transition') forkAndEnd(dt); }
+    if (dying) { dying += raw; fade = Math.max(fade, smooth(0.7, 2, dying)); fadeColor.set('#0c0a09'); if (dying > 2.1 && run) { dying = 0; run.distance += player.s; finish(); } }
+    rig.update(player, inp, stage.env, dt); fx.update(dt); fx.uniforms.uPx.value = innerHeight * res.dpr * 0.6 * camera.projectionMatrix.elements[5];
+    hurt = Math.max(0, hurt - raw * 1.1); spd += (clamp((player.speed - 17) / 17, 0, 1) * (player.boost > 0 ? 1 : 0.75) - spd) * damp(3, raw);
+    FX.speed = autopilot ? 0 : spd; FX.fade = fade; FX.hurt = hurt * 0.85; world.setFx(FX);
+    const alt = Math.max(0, player.y - Math.max(player.ground, stage.env.waterY ?? -1e9)); AU.speed = player.speed; AU.airborne = player.mode === 'fly' || !player.grounded; AU.altitude = alt; AU.wingPhase = player.phase % 1; AU.nearWater = stage.env.waterY == null ? 0 : clamp(1 - (player.y - stage.env.waterY) / 14, 0, 1); audio.update(raw, AU);
+    if (run) { hud.score = run.score; hud.amber = run.amber; hud.lives = mode === 'challenge' ? run.lives : null; hud.combo = run.combo; hud.s = player.s; hud.length = stage.env.length; hud.speed = player.speed; hud.altitude = alt; hud.biomeName = BIOMES[stage.id].name; ui.hud(hud); }
+    if (!draw) return;
+    world.update(dt, camera);
+    js += (performance.now() - t0 - js) * 0.05;
+    world.render(dt); info.calls = renderer.info.render.calls; info.triangles = renderer.info.render.triangles;
+    if (++frames === 4) window.__ready = true;
+  }
+
+  window.__game = {
+    get state() { return state; }, player, get leg() { return stage?.leg; }, get stage() { return stage; }, get run() { return run; }, save, scene, camera, renderer, rig, world, fx, THREE,
+    stats: () => ({ fps: Math.round(fps), jsMs: +js.toFixed(2), calls: info.calls, triangles: info.triangles, textures: renderer.info.memory.textures, geometries: renderer.info.memory.geometries, programs: renderer.info.programs?.length, dpr: +res.dpr.toFixed(2), state, biome: stage?.id, s: Math.round(player.s), u: +player.u.toFixed(1), y: +player.y.toFixed(1), speed: +player.speed.toFixed(1), hits: run?.hits, score: run?.score }),
+    // Jump to `back` metres before the nth obstacle of a kind (screenshots).
+    near(kind, back = 20, n = 0) { const o = stage.plan.obstacles.filter((x) => x.kind === kind)[n]; if (o) { this.warp(o.s - back); reveal = 0; } return o ? [o.kind, Math.round(o.s)] : 'none'; },
+    warp(s) { place(player, stage.env, s); stage.herd.reset(); rig.snap(); reveal = fade = 0; stage.row = 0; for (const o of stage.plan.obstacles) { o.done = false; o.touch = 0; } }, 
+    // Sends animals past the rider's face. kind: a species | 'herd' | a way ('cut', 'lunge', 'over', 'cross', 'stream', 'brush'; in the air 'over', 'sweep', 'under', 'flock', 'meet', 'breach') | both ('triceratops stream') | nothing for any.
+    flyby(kind) { stage.herd.flyby(kind); },
+    // Automated runs: stop the clock, then play `n` steps of `dt` seconds and draw only the last one. look() = what is visible of the animals.
+    manual(v) { manual = v; }, tick(n = 1, dt = 1 / 60) { for (let i = 1; i <= n; i++) advance(dt * 1000, i === n); return state; }, look: () => sight.look(inView()), setInput(partial) { forced = partial && { ...forced, ...partial }; }, freeze(v) { v ? pause() : resume(); }, begin,
+  };
+
+  if (auto) {
+    const b = BIOMES[startId], m = q.get('mode'); mode = q.get('play') ?? 'explore'; share.leg[1] = 1;
+    await begin(startId, +(q.get('s') ?? (m === 'fly' && b.sections[0].mode === 'run' ? b.sections[0].to + 60 : 0)));
+  } else { activate(await loadStage(startId, 11, (v) => progress('leg', v)), 0); state = 'menu'; ui.show('menu', { save }); for (const it of stage.obstacles) it.o.done = true; }
+  last = performance.now(); requestAnimationFrame(frame);
+}

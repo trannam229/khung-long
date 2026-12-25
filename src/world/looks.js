@@ -1,0 +1,78 @@
+// Art direction per biome. Layer ids index LAYERS in gfx.js. Colours are linear multipliers.
+// ground A/B blend by noise, C = shore/path, far = what the third splat weight means: tree crowns, lava glow.
+const L = { grass: 0, mud: 1, burnt: 2, strata: 3, sand: 4, forest: 5, moss: 6, pebbles: 7, face: 8 };
+const lay = (id, scale, tint = [1, 1, 1], sat = 1) => ({ id: L[id], scale, tint, sat });
+export const LOOKS = {
+  jungle_river: {
+    A: lay('forest', 3.2, [0.26, 0.3, 0.16]), B: lay('mud', 3.4, [0.22, 0.38, 0.16], 1.1), C: lay('mud', 2.4, [0.24, 0.2, 0.145], 0.75), rock: lay('moss', 5, [0.6, 0.62, 0.55], 0.7),
+    moss: 0.85, mossTint: [0.16, 0.26, 0.07], streak: 0.6, strata: 0, far: 'forest', forest: [0.10, 0.19, 0.045],
+    sun: { az: -32, color: [1, 0.9, 0.72], power: 7 }, env: 0.62, bounce: [0.12, 0.2, 0.07], sky: { tint: [0.92, 1, 1.12], sat: 1.25, gain: 1.0 },
+    fog: [0.0009, 14, 0, 0.0003], fogTint: [0.72, 0.9, 0.78], fogSun: 0.4,
+    vol: { density: 0.0021, h: 8, y: 0, noise: 0.85, scale: 38, shaft: 1.5, cloud: 0, cy: 0, ch: 1 },
+    water: { kind: 'river', deep: [0.004, 0.018, 0.012], shallow: [0.04, 0.06, 0.022], absorb: [0.62, 0.5, 0.62], wave: 0.2, flow: 1.3, foam: 0.22, under: [0.05, 0.09, 0.035] },
+    grade: { exposure: 0.95, tint: [1.0, 1.0, 0.95], sat: 1.16, contrast: 1.14, lift: [0, 0.001, 0.002] }, dust: { kind: 'pollen', color: [1, 0.95, 0.7], n: 1400, size: 0.02 },
+  },
+  banyan: {
+    A: lay('forest', 3.0, [0.5, 0.46, 0.3]), B: lay('mud', 3.2, [0.3, 0.6, 0.2], 1.2), C: lay('forest', 2.2, [0.56, 0.45, 0.32], 0.9), rock: lay('moss', 5, [0.6, 0.6, 0.52], 0.75),
+    moss: 0.9, mossTint: [0.15, 0.24, 0.07], streak: 0.5, strata: 0, far: 'forest', forest: [0.11, 0.18, 0.05],
+    sun: { az: 26, elev: 38, color: [1, 0.86, 0.64], power: 11 }, env: 3.8, bounce: [0.17, 0.17, 0.09], sky: { tint: [0.86, 1, 1.02], sat: 1.3, gain: 0.19 },
+    fog: [0.0018, 16, 24, 0.0004], fogTint: [0.3, 0.42, 0.24], fogSun: 0.14,
+    vol: { density: 0.0016, amb: 0.26, h: 12, y: 26, noise: 0.5, scale: 30, shaft: 1.8, cloud: 0, cy: 0, ch: 1 },
+    water: { kind: 'river', deep: [0.004, 0.018, 0.012], shallow: [0.04, 0.06, 0.022], absorb: [0.62, 0.5, 0.62], wave: 0.3, flow: 1.2, foam: 0.4, under: [0.05, 0.08, 0.03] },
+    grade: { exposure: 1.0, tint: [1.02, 1.0, 0.9], sat: 1.14, contrast: 1.13, lift: [0, 0.002, 0.003] }, dust: { kind: 'pollen', color: [1, 0.9, 0.6], n: 2200, size: 0.022 },
+  },
+  karst_lagoon: {
+    A: lay('sand', 3.0, [1.7, 1.55, 1.3], 0.8), B: lay('mud', 3.4, [0.65, 0.95, 0.5], 1.2), C: lay('sand', 3, [1, 1, 1]), rock: lay('strata', 13, [2.3, 2.4, 2.35], 0.10),
+    moss: 1.0, mossTint: [0.12, 0.23, 0.05], streak: 0.8, strata: 0, far: 'forest', forest: [0.09, 0.19, 0.05],
+    sun: { az: 118, color: [1, 0.95, 0.86], power: 6.5 }, env: 1.3, bounce: [0.14, 0.32, 0.3], sky: { tint: [0.85, 1, 1.2], sat: 1.45, gain: 1.05 },
+    fog: [0.0005, 60, 0, 0.00042], fogTint: [0.9, 1.02, 1.1], fogSun: 0.3,
+    vol: { density: 0.00034, h: 16, y: 0, noise: 0.9, scale: 90, shaft: 1, cloud: 0, cy: 0, ch: 1 },
+    water: { kind: 'sea', deep: [0.0, 0.09, 0.13], shallow: [0.05, 0.46, 0.44], absorb: [0.34, 0.05, 0.045], wave: 0.36, flow: 0.25, foam: 0.75, under: [0.1, 0.2, 0.15] },
+    grade: { exposure: 0.85, tint: [1, 1, 1], sat: 1.15, contrast: 1.05, lift: [0, 0.002, 0.004] }, dust: { kind: 'pollen', color: [1, 1, 0.95], n: 500, size: 0.018 },
+  },
+  red_canyon: {
+    A: lay('sand', 3.2, [1.5, 0.72, 0.42], 0.9), B: lay('pebbles', 2.8, [1.45, 0.75, 0.48], 0.9), C: lay('sand', 2.4, [1.75, 0.86, 0.5], 0.8), rock: lay('strata', 9, [1.05, 0.72, 0.58], 0.95),
+    stone: [0.35, 0.155, 0.08], moss: 0, mossTint: [1.3, 0.7, 0.42], streak: 0.35, strata: 1, far: 'none', forest: [0.3, 0.2, 0.1],
+    sun: { az: 21, color: [1, 0.92, 0.78], power: 7.5 }, env: 0.95, bounce: [0.5, 0.24, 0.12], sky: { tint: [0.82, 1, 1.22], sat: 1.4, gain: 1.0 },
+    fog: [0.0014, 45, 40, 0.00045], fogTint: [1.12, 0.98, 0.88], fogSun: 0.35,
+    vol: { density: 0.0008, h: 14, y: 40, noise: 0.8, scale: 45, shaft: 1.6, cloud: 0, cy: 0, ch: 1 },
+    water: { kind: 'river', deep: [0.03, 0.06, 0.045], shallow: [0.12, 0.085, 0.045], absorb: [0.6, 0.5, 0.75], wave: 0.3, flow: 1.6, foam: 0.5, under: [0.16, 0.07, 0.035] },
+    grade: { exposure: 0.88, tint: [1.02, 1, 0.97], sat: 1.12, contrast: 1.07, lift: [0.002, 0.001, 0.003] }, dust: { kind: 'dust', color: [1, 0.78, 0.55], n: 1800, size: 0.02 },
+  },
+  savanna: {
+    A: lay('forest', 3, [1.25, 0.98, 0.5], 0.7), B: lay('grass', 5, [1.35, 1.0, 0.46], 0.5), C: lay('sand', 2.6, [1.4, 1.0, 0.66], 0.9), rock: lay('face', 6, [1.35, 1.25, 1.1], 0.4),
+    stone: [0.19, 0.145, 0.1], moss: 0.45, mossTint: [1.1, 0.85, 0.35], streak: 0.3, strata: 0, far: 'none', forest: [0.3, 0.24, 0.1],
+    sun: { az: 60, elev: 15, color: [1, 0.66, 0.34], power: 7 }, env: 0.95, bounce: [0.26, 0.17, 0.07], sky: { tint: [1, 0.98, 1.05], sat: 1.3, gain: 0.36 },
+    fog: [0.00035, 40, 15, 0.00022], fogTint: [1.05, 0.9, 0.78], fogSun: 0.2,
+    vol: { density: 0.0006, amb: 0.7, h: 10, y: 20, noise: 0.8, scale: 60, shaft: 1.6, cloud: 0, cy: 0, ch: 1 },
+    water: { kind: 'river', deep: [0.02, 0.05, 0.05], shallow: [0.07, 0.06, 0.035], absorb: [0.6, 0.5, 0.7], wave: 0.2, flow: 0.2, foam: 0.2, under: [0.2, 0.13, 0.05] },
+    grade: { exposure: 0.95, tint: [1.05, 1, 0.92], sat: 1.12, contrast: 1.05, lift: [0.003, 0.001, 0.004] }, dust: { kind: 'dust', color: [1, 0.8, 0.45], n: 1800, size: 0.018 },
+  },
+  cliff_caves: {
+    A: lay('forest', 3.4, [0.9, 0.9, 0.7]), B: lay('grass', 5, [0.7, 1.0, 0.5], 1), C: lay('pebbles', 3, [0.9, 0.88, 0.8]), rock: lay('strata', 14, [2.0, 1.95, 1.8], 0.2),
+    moss: 0.8, mossTint: [0.105, 0.19, 0.045], streak: 1, strata: 0.18, far: 'forest', forest: [0.11, 0.19, 0.06],
+    sun: { az: 104, elev: 36, color: [1, 0.9, 0.74], power: 7 }, env: 0.95, bounce: [0.12, 0.2, 0.22], sky: { hdr: 'wasteland_clouds_puresky', tint: [0.95, 1, 1.08], sat: 1.15, gain: 0.42 },
+    fog: [0.0016, 40, 0, 0.0005], fogTint: [0.92, 1, 1.06], fogSun: 0.3,
+    vol: { density: 0.00168, h: 14, y: 0, noise: 0.95, scale: 70, shaft: 1.2, cloud: 0, cy: 0, ch: 1 },
+    water: { kind: 'sea', deep: [0.004, 0.05, 0.075], shallow: [0.05, 0.28, 0.28], absorb: [0.4, 0.1, 0.085], wave: 0.75, flow: 0.5, foam: 1.2, under: [0.16, 0.18, 0.16] },
+    grade: { exposure: 0.92, tint: [1.02, 1, 0.98], sat: 1.12, contrast: 1.06, lift: [0, 0.002, 0.005] }, dust: { kind: 'pollen', color: [1, 1, 1], n: 500, size: 0.02 },
+  },
+  cloud_valley: {
+    A: lay('grass', 7, [0.7, 0.96, 0.46], 0.95), B: lay('mud', 6, [0.6, 0.88, 0.46], 1.1), C: lay('pebbles', 4, [0.9, 0.88, 0.8]), rock: lay('strata', 15, [1.7, 1.65, 1.5], 0.25),
+    moss: 1, mossTint: [0.16, 0.26, 0.08], streak: 0.9, strata: 0.3, far: 'forest', forest: [0.09, 0.17, 0.05],
+    sun: { az: -104, elev: 43, color: [1, 0.89, 0.71], power: 7.5 }, env: 0.85, bounce: [0.14, 0.2, 0.13], sky: { tint: [0.66, 0.92, 1.3], sat: 1.8, gain: 0.5 },
+    fog: [0.0009, 50, 0, 0.00036], fogTint: [0.98, 1, 1.04], fogSun: 0.35,
+    vol: { density: 0.00011, h: 60, y: 0, noise: 1, scale: 110, shaft: 1, cloud: 0.05, cover: 0.425, cy: 70, ch: 28 },
+    water: { kind: 'river', deep: [0.02, 0.09, 0.09], shallow: [0.15, 0.3, 0.24], absorb: [0.5, 0.2, 0.2], wave: 0.25, flow: 1, foam: 0.6, under: [0.1, 0.14, 0.08] },
+    grade: { exposure: 0.95, tint: [1.03, 1, 0.96], sat: 1.0, contrast: 1.05, lift: [0, 0.002, 0.005] }, dust: { kind: 'pollen', color: [1, 1, 1], n: 400, size: 0.02 },
+  },
+  volcano: {
+    A: lay('burnt', 3.2, [0.42, 0.38, 0.38], 0.25), B: lay('pebbles', 2.8, [0.3, 0.27, 0.27], 0.3), C: lay('burnt', 2.6, [0.62, 0.55, 0.52], 0.3), rock: lay('face', 6, [0.42, 0.36, 0.36], 0.3), dry: 0.8,
+    stone: [0.075, 0.065, 0.063], moss: 0.35, mossTint: [0.5, 0.45, 0.42], streak: 0, strata: 0, far: 'glow', forest: [0.1, 0.1, 0.1],
+    sun: { az: 72, elev: 17, color: [1, 0.55, 0.36], power: 4.2 }, env: 1.6, bounce: [0.27, 0.11, 0.055], sky: { tint: [0.95, 0.62, 0.58], sat: 1.5, gain: 0.17 },
+    fog: [0.0009, 40, 20, 0.00035], fogTint: [0.85, 0.62, 0.6], fogSun: 0.45,
+    vol: { density: 0.00196, h: 18, y: 10, noise: 0.95, scale: 55, shaft: 1.2, cloud: 0, cy: 0, ch: 1 },
+    water: null, lava: true,
+    grade: { exposure: 1.05, tint: [1.04, 0.98, 0.96], sat: 1.1, contrast: 1.1, lift: [0.004, 0.001, 0.002] }, dust: { kind: 'ember', color: [1, 0.35, 0.08], n: 1600, size: 0.022 },
+  },
+};
