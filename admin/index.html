@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="color-scheme" content="light dark">
+  <title>Số liệu người chơi · Cưỡi Khủng Long</title>
+  <link rel="icon" href="/favicon.svg">
+  <link rel="stylesheet" href="/src/admin/admin.css">
+</head>
+<body>
+  <main id="login" hidden>
+    <form method="post">
+      <h1>Số liệu người chơi</h1>
+      <input class="vh" type="text" name="username" autocomplete="username" value="admin" readonly tabindex="-1" aria-hidden="true">
+      <label for="password">Mật khẩu</label>
+      <input id="password" name="password" type="password" autocomplete="current-password" enterkeyhint="done" required aria-describedby="login-note">
+      <label class="show"><input type="checkbox" id="reveal"> Hiện mật khẩu</label>
+      <p id="login-note" role="alert"></p>
+      <button>Đăng nhập</button>
+    </form>
+  </main>
+  <div id="app" hidden>
+    <header>
+      <h1>Số liệu người chơi</h1><p id="live"></p>
+      <button type="button" id="out" class="quiet">Đăng xuất</button>
+    </header>
+    <form id="when">
+      <fieldset class="seg"><legend class="vh">Khoảng thời gian</legend>
+        <label><input type="radio" name="kind" value="day"><span>Ngày</span></label>
+        <label><input type="radio" name="kind" value="week" checked><span>Tuần</span></label>
+        <label><input type="radio" name="kind" value="month"><span>Tháng</span></label>
+        <label><input type="radio" name="kind" value="all"><span>Tất cả</span></label>
+      </fieldset>
+      <div class="step"><button type="button" id="prev" aria-label="Lùi lại">‹</button><strong id="label" aria-live="polite"></strong><button type="button" id="next" aria-label="Tiến tới">›</button></div>
+      <p id="state" role="status"></p>
+    </form>
+    <main id="board"></main>
+  </div>
+  <div id="tip" role="presentation" hidden></div>
+  <script type="module" src="/src/admin/main.js"></script>
+</body>
+</html>

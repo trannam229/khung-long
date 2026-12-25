@@ -93,6 +93,9 @@ UI actions are emitted on the bus as `ui:start {mode: 'explore'|'endless'|'chall
 ### audio: `src/audio/**`, `public/audio/**`, `dev/audio.html`
 Made with the `earshot` skill. `createAudio() -> audio`; `audio.unlock()`, `audio.setBiome(id)`, `audio.update(dt, { speed, airborne, altitude, wingPhase, nearWater })`, `audio.play(name, { pan, gain, rate })`, `audio.setVolume(v)`. Names: `flap`, `footstep`, `jump`, `land`, `hit`, `amber`, `ring`, `discover`, `roar_big`, `roar_small`, `bellow`, `screech`, `splash`, `rockfall`, `ui_move`, `ui_ok`, `fork`, `win`.
 
+### statistics: `src/telemetry.js`, `api/**`, `server/**`, `admin/**`, `src/admin/**`, `tools/stats-dev.js`, `test/stats.test.js`
+`src/telemetry.js` listens to `ui:start`, `ui:screen`, `pose:off`, `game:leg`, `game:results` and reads `window.__game` (`run`, `save.biomes|mounts|skins|runs`, `stage.mount`, `stats().fps`): keep these names, or change them there too. `run` must be a new object for every ride and be set before the first `game:leg`. `server/stats.js` defines every number; a new game mode has to be added to `clean()`.
+
 ## Events (`src/bus.js`)
 `game:hit {kind}`, `game:amber {n}`, `game:ring`, `game:jump`, `game:land`, `game:flap`, `game:species {id, first}`, `game:leg {id}`, `game:fork {left,right}`, `game:results {...}`, `ui:*` above.
 

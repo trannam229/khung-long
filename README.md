@@ -45,7 +45,16 @@ Ba kiểu chơi: **Phiêu lưu** (bốn vùng đất, không sợ va chạm, h�
 
 Hình từ camera được xử lý ngay trên máy, trong bộ nhớ, không lưu và không gửi đi đâu. Điểm số và bộ sưu tập nằm trong `localStorage` của trình duyệt.
 
-Bản trên Vercel đếm lượt xem trang bằng [Vercel Web Analytics](https://vercel.com/docs/analytics/privacy-policy), không dùng cookie bên thứ ba. Hình camera và điểm số không nằm trong đó.
+Bản trên Vercel đếm lượt xem trang bằng [Vercel Web Analytics](https://vercel.com/docs/analytics/privacy-policy), không dùng cookie bên thứ ba. Trò chơi cũng gửi số liệu ẩn danh về máy chủ của chính nó: một mã ngẫu nhiên cho mỗi trình duyệt, giờ chơi, thời lượng, vùng đất, thú cưỡi, kiểu chơi, cách điều khiển, điểm, xu, số lần va chạm, những gì đã mở khóa, độ mượt, thời gian tải và máy có cảm ứng hay không. Không gửi hình camera, tư thế, tên hay địa chỉ IP. Trình duyệt bật Global Privacy Control thì không gửi gì.
+
+## Trang số liệu
+
+`/admin` cho xem lượt chơi, giờ chơi, vùng đất, thú cưỡi, lịch sử mở khóa, cách điều khiển… theo ngày, tuần, tháng hoặc từ đầu (giờ Việt Nam). Cần hai thứ trên Vercel, thêm xong thì deploy lại:
+
+1. Một database Upstash Redis nối với project (tự thêm `KV_REST_API_URL`, `KV_REST_API_TOKEN`).
+2. Biến môi trường `ADMIN_KEY`, từ 12 ký tự. Đổi mật khẩu thì mọi nơi đang đăng nhập đều bị đăng xuất.
+
+Chạy trên máy: `npm run dev`, mở `http://localhost:5180/admin/`, mật khẩu `xem-thu-tren-may`. Số liệu ở đó là số giả, chỉ nằm trong bộ nhớ.
 
 ## Giấy phép tài nguyên
 
