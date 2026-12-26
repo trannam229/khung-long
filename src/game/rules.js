@@ -1,6 +1,7 @@
 // Score, lives, stars, save file. Pure: storage is passed in.
 import { BIOMES, LEGS } from '../biomes.js';
 import { unlocked } from '../mounts.js';
+import { tr } from '../lang.js';
 export const START_LIVES = 3; // a hit takes a whole one, whatever heals gives back half
 const KEY = 'cuoi-khung-long';
 
@@ -19,7 +20,7 @@ export function feed(r, kind) { r.fed++; if (r.lives < START_LIVES) { r.lives +=
 export function addHit(r) { r.hits++; r.chain = 0; r.combo = 1; r.lives = Math.max(0, r.lives - 1); r.over = r.lives === 0; }
 export const endLeg = (r, id, length) => { r.route.push(id); r.distance += length; r.score += 250; };
 // Three goals, one star each: [text, reached].
-export const goals = (r) => [['Về tới tổ', r.finished && r.mode === 'explore'], ['Gặp từ 4 loài', r.species.length >= 4], ['Nhặt từ 100 xu cổ', r.coins >= 100]];
+export const goals = (r) => [[tr('Reach the nest', 'Về tới tổ'), r.finished && r.mode === 'explore'], [tr('Meet 4 species or more', 'Gặp từ 4 loài'), r.species.length >= 4], [tr('Collect 100 coins or more', 'Nhặt từ 100 xu cổ'), r.coins >= 100]];
 export const stars = (r) => goals(r).filter((g) => g[1]).length;
 // The two regions a fork offers, left and right: any two not among the last regions of the ride. In an adventure one side leads to a locked region while `save` has any; an endless ride stays in the open ones, if there are enough.
 export function forkChoices(been, r = Math.random, save = null, mode = 'explore') {

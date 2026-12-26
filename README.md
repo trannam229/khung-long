@@ -40,6 +40,10 @@ Xu cổ nhặt ở cả hai chế độ, dùng trong **Vườn thú cưỡi** đ
 
 Lúc đầu chỉ xuất phát được từ Sông Rừng Rậm; vùng chưa mở hiện dấu hỏi. Mở thẳng một vùng đã mở khóa bằng link: thêm `?biome=volcano`.
 
+## Ngôn ngữ
+
+Mặc định là tiếng Anh. Người mở trò chơi từ Việt Nam thấy tiếng Việt: Vercel nhận ra quốc gia theo địa chỉ IP, luật trong `vercel.json` đặt cookie `lang=vi` (một ngày). Chọn thẳng bằng link: `?lang=vi` hoặc `?lang=en`. Trên máy của bạn không có Vercel nên luôn là tiếng Anh, trừ khi thêm `?lang=vi`. Hai bản dịch nằm cạnh nhau trong mã nguồn: `tr('Jump', 'Nhảy')` (`src/lang.js`). Trang `/admin` luôn là tiếng Việt.
+
 ## Đặt camera
 
 - Đặt camera ngang ngực, nhìn thẳng. Đứng cách chừng 2 mét, thấy từ đầu tới gối. Khi ngồi, để thấy đầu, vai và hai tay.
@@ -52,7 +56,7 @@ Lúc đầu chỉ xuất phát được từ Sông Rừng Rậm; vùng chưa m�
 
 Hình từ camera được xử lý ngay trên máy, trong bộ nhớ, không lưu và không gửi đi đâu. Điểm số và bộ sưu tập nằm trong `localStorage` của trình duyệt.
 
-Bản trên Vercel đếm lượt xem trang bằng [Vercel Web Analytics](https://vercel.com/docs/analytics/privacy-policy), không dùng cookie bên thứ ba. Trò chơi cũng gửi số liệu ẩn danh về máy chủ của chính nó: một mã ngẫu nhiên cho mỗi trình duyệt, giờ chơi, thời lượng, vùng đất, thú cưỡi, kiểu chơi, cách điều khiển, điểm, xu, số lần va chạm, những gì đã mở khóa, độ mượt, thời gian tải và máy có cảm ứng hay không. Không gửi hình camera, tư thế, tên hay địa chỉ IP. Trình duyệt bật Global Privacy Control thì không gửi gì.
+Bản trên Vercel đếm lượt xem trang bằng [Vercel Web Analytics](https://vercel.com/docs/analytics/privacy-policy), không dùng cookie bên thứ ba. Cookie duy nhất của trò chơi là `lang`, chỉ ghi ngôn ngữ. Trò chơi cũng gửi số liệu ẩn danh về máy chủ của chính nó: một mã ngẫu nhiên cho mỗi trình duyệt, giờ chơi, thời lượng, vùng đất, thú cưỡi, kiểu chơi, cách điều khiển, điểm, xu, số lần va chạm, những gì đã mở khóa, độ mượt, thời gian tải và máy có cảm ứng hay không. Không gửi hình camera, tư thế, tên hay địa chỉ IP. Trình duyệt bật Global Privacy Control thì không gửi gì.
 
 ## Trang số liệu
 

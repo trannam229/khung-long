@@ -15,11 +15,12 @@ import { MOUNTS, AIR, unlocked, owned, mountIn, zone } from '../mounts.js';
 import * as rules from './rules.js';
 import { createGarden } from './garden.js';
 import { SKINS } from '../skins.js';
+import { tr } from '../lang.js';
 const FLYERS = new Set(Object.values(BIOMES).map((b) => b.flyer ?? 'pteranodon'));
 
 const DUST = { jungle_river: '#6f6a4c', banyan: '#6b5a40', karst_lagoon: '#b9ad8c', red_canyon: '#b8683f', savanna: '#b98f5a', cliff_caves: '#a39c88', cloud_valley: '#9a957f', volcano: '#4a4340', meteor_day: '#6b5240', deep_sea: '#c8b78e', polar_night: '#dfe8f2' };
 const MIST = { red_canyon: '#e9d3bd', savanna: '#f0cfa2', volcano: '#7a5a4e', meteor_day: '#8a5a44', deep_sea: '#2b6d78', polar_night: '#b9cbe0' };
-const NEXT_TIME = { jump: 'Lần sau nhảy qua nhé', duck: 'Lần sau cúi thấp nhé', flap: 'Lần sau đập cánh nhé', left: 'Lần sau né sang trái nhé', right: 'Lần sau né sang phải nhé' };
+const NEXT_TIME = { jump: tr('Jump over it next time', 'Lần sau nhảy qua nhé'), duck: tr('Duck lower next time', 'Lần sau cúi thấp nhé'), flap: tr('Flap your wings next time', 'Lần sau đập cánh nhé'), left: tr('Dodge left next time', 'Lần sau né sang trái nhé'), right: tr('Dodge right next time', 'Lần sau né sang phải nhé') };
 const idle = () => new Promise((r) => { const c = new MessageChannel(); c.port1.onmessage = r; c.port2.postMessage(0); });
 
 export async function startGame(mods, { canvas, uiRoot, video, fatal }) {
@@ -31,14 +32,14 @@ export async function startGame(mods, { canvas, uiRoot, video, fatal }) {
 
   // Real progress: every loader reports into its own share.
   const share = { world: [0.2, 0], flora: [0.3, 0], dinos: [0.2, 0], leg: [0.3, 0] };
-  let label = 'Đánh thức thế giới tiền sử', shown = -1;
+  let label = tr('Waking up the prehistoric world', 'Đánh thức thế giới tiền sử'), shown = -1;
   const progress = (k, v, text) => { share[k][1] = Math.max(share[k][1], clamp(v || 0, 0, 1)); if (text) label = text; const p = Object.values(share).reduce((a, [w, x]) => a + w * x, 0); if ((auto || wish) && (p - shown > 0.004 || p === 1)) { shown = p; ui.show('loading', { progress: p, label }); } };
 
   let renderer;
-  try { renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', stencil: false }); } catch (e) { console.error(e); fatal('Trình duyệt này không mở được đồ hoạ 3D (WebGL 2). Hãy bật tăng tốc phần cứng hoặc dùng Chrome, Edge, Safari bản mới.'); return; }
+  try { renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', stencil: false }); } catch (e) { console.error(e); fatal(tr('This browser cannot show 3D graphics (WebGL 2). Turn on hardware acceleration or use a recent Chrome, Edge or Safari.', 'Trình duyệt này không mở được đồ hoạ 3D (WebGL 2). Hãy bật tăng tốc phần cứng hoặc dùng Chrome, Edge, Safari bản mới.')); return; }
   renderer.info.autoReset = false;
   let lost = false;
-  canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); lost = true; audio.pause(true); fatal('Card đồ hoạ vừa ngắt kết nối. Tải lại trang để chơi tiếp, tiến trình của bạn đã được lưu.'); bank(); });
+  canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); lost = true; audio.pause(true); fatal(tr('The graphics card was disconnected. Reload the page to play on, your progress is saved.', 'Card đồ hoạ vừa ngắt kết nối. Tải lại trang để chơi tiếp, tiến trình của bạn đã được lưu.')); bank(); });
 
   const quality = q.get('quality') ?? ((navigator.hardwareConcurrency ?? 8) < 6 ? 'medium' : 'high');
   const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(68, innerWidth / innerHeight, 0.12, 6000);
@@ -72,15 +73,15 @@ export async function startGame(mods, { canvas, uiRoot, video, fatal }) {
 
   // The menu opens at once over a still picture of the garden; the 3D garden loads behind it. `up` = it stands.
   let garden = null, up = auto, view = null, wish = null; // view: what the page wants to see. wish: a start pressed too early, it follows as soon as it can
-  on('ui:look', (o) => { view = o; if (up) garden?.look(o).catch((e) => { console.warn(e); ui.toast('Không tải được con này. Hãy kiểm tra mạng.'); }); });
+  on('ui:look', (o) => { view = o; if (up) garden?.look(o).catch((e) => { console.warn(e); ui.toast(tr('This animal could not be loaded. Check your connection.', 'Không tải được con này. Hãy kiểm tra mạng.')); }); });
   on('ui:buy', ({ mount, skin }) => { const ok = rules.buy(save, skin ? mount + '/' + skin : mount, skin ? SKINS[skin].price : MOUNTS[mount].price, storage); if (ok && skin) rules.wear(save, mount, skin, storage); if (ok) garden?.refresh(); sound(ok ? 'coins' : 'hit_soft'); });
   on('ui:wear', ({ mount, skin }) => rules.wear(save, mount, skin, storage));
   on('ui:start', (o) => { if (up) return start(o); wish = o; shown = -1; progress('world', 0); });
   if (auto) progress('world', 0); else { ui.show('menu', { save }); await new Promise((r) => setTimeout(r, 30)); } // let it be painted
 
   fit(); // now, while the graphics card has nothing to do: later it would have to finish all its work first
-  const plants = mods.loadFlora(renderer, (v) => progress('flora', v, 'Trồng rừng cổ đại')); plants.catch(() => {}); // createWorld waits for them
-  const world = await mods.createWorld({ renderer, scene, camera, quality, flora: plants, onProgress: (v) => progress('world', v) }), flora = await plants; progress('flora', 1); progress('world', 1, 'Gọi khủng long về');
+  const plants = mods.loadFlora(renderer, (v) => progress('flora', v, tr('Planting the ancient forest', 'Trồng rừng cổ đại'))); plants.catch(() => {}); // createWorld waits for them
+  const world = await mods.createWorld({ renderer, scene, camera, quality, flora: plants, onProgress: (v) => progress('world', v) }), flora = await plants; progress('flora', 1); progress('world', 1, tr('Calling the dinosaurs', 'Gọi khủng long về'));
   const startId = BIOMES[q.get('biome')] && (auto || unlocked(save, q.get('biome'))) ? q.get('biome') : START;
   // Species are loaded per leg and dropped when no longer needed: 2048 px skins of all ten would not fit the texture budget.
   const packs = new Map(), dinos = { spawn: (id) => packs.get(id).spawn(id) }, riders = new Map(); // pack -> the saddled animal
@@ -139,10 +140,10 @@ export async function startGame(mods, { canvas, uiRoot, video, fatal }) {
   function saddleUp(swoop) { const own = MOUNTS[stage.mount], m = player.mode === 'fly' && !own.go.includes('air') && zone(stage.id) === 'land' ? MOUNTS[AIR] : own; player.tall = m === own ? stage.env.tall : 0; if (skill.mount === m && rig.mount) return; skill.stop(); skill.set(m); const it = riders.get(m.pack); it.skin?.(save.wear[m === own ? stage.mount : AIR] ?? 'natural'); rig.seat(it, swoop, m); if (swoop) sound('screech', null, 0.8); }
   const HOOKS = { slow(secs, k) { slow = secs; pace = k; }, score(n) { if (run) run.score += n; }, fed };
   // Something good for the rider: half a heart or coins. One use of the skill heals once, however much it knocks over.
-  const DONE = { food: 'Ngon quá!', eat: 'Ăn mồi!', ram: 'Húc đổ!', ring: 'Vòng gió!' }; let healed = 0;
+  const DONE = { food: tr('Yummy!', 'Ngon quá!'), eat: tr('Caught it!', 'Ăn mồi!'), ram: tr('Smashed!', 'Húc đổ!'), ring: tr('Wind ring!', 'Vòng gió!') }; let healed = 0;
   function fed(kind) {
-    if (!run || run.over) return; if (skill.active && healed && run.lives < rules.START_LIVES) { run.coins += 3; ui.toast(DONE[kind] + ' +3 xu'); return; }
-    const got = rules.feed(run, kind); if (skill.active && got === 'heart') healed = 1; ui.toast(DONE[kind] + (got === 'heart' ? ' +½ tim' : ` +${got} xu`)); sound(got === 'heart' ? 'ring' : 'coins', null, got === 'heart' ? 0.6 : 0.5); emit('game:fed', { kind, got });
+    if (!run || run.over) return; if (skill.active && healed && run.lives < rules.START_LIVES) { run.coins += 3; ui.toast(DONE[kind] + tr(' +3 coins', ' +3 xu')); return; }
+    const got = rules.feed(run, kind); if (skill.active && got === 'heart') healed = 1; ui.toast(DONE[kind] + (got === 'heart' ? tr(' +½ heart', ' +½ tim') : ` +${got} ${tr('coins', 'xu')}`)); sound(got === 'heart' ? 'ring' : 'coins', null, got === 'heart' ? 0.6 : 0.5); emit('game:fed', { kind, got });
   }
   async function loadStage(id, seed, onProgress, last) { // last: no fork at its end
     const mount = pick(id), skins = needSpecies(['mount', ...needs(id, mount)], (v) => { if (auto) progress('dinos', v); }), leg = await world.loadLeg(id, seed, (v) => onProgress?.(v * 0.8), last); await skins; onProgress?.(0.88);
@@ -215,13 +216,13 @@ export async function startGame(mods, { canvas, uiRoot, video, fatal }) {
     if (state === 'menu') return;
     if (type === 'jump') { sound('jump'); emit('game:jump'); rig.kick(-1.6); fx.dustAt(wx(), player.y, -player.s + 0.5, 6, 0.7); }
     else if (type === 'land') { sound('land', null, 0.5 + v * 0.5); emit('game:land'); rig.kick(2.2 + v * 3.4); rig.shake(0.12 + v * 0.2); fx.dustAt(wx(), player.y, -player.s - 1, 14, 0.9, 2.6); }
-    else if (type === 'takeoff') { sound('flap'); if (v) { sound('ring', null, 0.6); run.score += 100; ui.toast('Cất cánh hoàn hảo! +100'); } rig.kick(-2.5); emit('game:flap'); }
+    else if (type === 'takeoff') { sound('flap'); if (v) { sound('ring', null, 0.6); run.score += 100; ui.toast(tr('Perfect takeoff! +100', 'Cất cánh hoàn hảo! +100')); } rig.kick(-2.5); emit('game:flap'); }
     else if (type === 'flap') { if (BIOMES[stage.id].swim) for (let i = 0; i < 26; i++) fx.bubble(wx() + (i % 2 ? 1 : -1) * (1.5 + Math.random() * 2), player.y - 0.5, -player.s - 3 - Math.random() * 3, 0.04 + Math.random() * 0.1, 1.5); sound('flap', null, 0.6 + 0.6 * inp.power); emit('game:flap'); rig.kick(-0.4 - 0.7 * inp.power); }
   }
   const wx = () => stage.env.cx(player.s) + player.u;
   function onPickup(kind, x, y, z) {
     if (kind === 'coin') { rules.addPickup(run); skill.fill(0.03); sound('coin'); emit('game:coin', { n: run.coins }); fx.burst('spark', x, y, z, 6, 2.6, 0.4, 0.045, '#ffc24a', 1); }
-    else if (kind === 'ring') { const got = rules.addRing(run); player.boost = 1.7; sound('ring'); ui.toast((stage.wet ? 'Vòng nước!' : 'Vòng gió!') + (got === 'heart' ? ' +½ tim' : ` +${got} xu`)); emit('game:ring'); fx.burst('drop', x, y, z, 24, 6, 0.6, 0.06, '#eaf6ff', 0.6); }
+    else if (kind === 'ring') { const got = rules.addRing(run); player.boost = 1.7; sound('ring'); ui.toast((stage.wet ? tr('Water ring!', 'Vòng nước!') : tr('Wind ring!', 'Vòng gió!')) + (got === 'heart' ? tr(' +½ heart', ' +½ tim') : ` +${got} ${tr('coins', 'xu')}`)); emit('game:ring'); fx.burst('drop', x, y, z, 24, 6, 0.6, 0.06, '#eaf6ff', 0.6); }
     else { fed('food'); sound('eat'); fx.burst('drop', x, y, z, 12, 3, 0.5, 0.05, kind === 'meat' ? '#a8362a' : '#ff8a2a', 0.8); rig.kick(0.8); }
   }
   function ride(dt, autopilot) {
@@ -246,7 +247,7 @@ export async function startGame(mods, { canvas, uiRoot, video, fatal }) {
         hit(p, soft); rules.addHit(run); hurt = soft ? 0 : 1; if (p.hitKind === 'hunter') sound('eat', null, 1); rig.shake(soft ? 0.4 : 0.85); rig.kick(soft ? 1.8 : 3); sound('hit', null, soft ? 0.5 : 1); emit('game:hit', { kind: p.hitKind }); fx.dustAt(wx(), p.y + 1, -p.s - 1.5, 12, 0.8, 3);
         missed = 1.9; missedSign = sign; setPrompt(null);
         if (run.over) { dying = 0.001; slow = 1.6; pace = 0.42; }
-      } else if (r === 'near') { rules.addNear(run); ui.toast('Sát nút! +' + 25 * run.combo); sound('ring', null, 0.35); }
+      } else if (r === 'near') { rules.addNear(run); ui.toast(tr('Close call! +', 'Sát nút! +') + 25 * run.combo); sound('ring', null, 0.35); }
       // Telegraph: 1.8-2.5 s ahead, longer for small children.
       const edge = (env.sections[0].to < env.length ? env.sections[0].to : 1e9) - p.s, tt = row ? (row.s - p.s) / p.speed : 99; const k = p.mode === 'run' && edge < p.speed * 2.2 ? 'flap' : signFor(p, row, mode === 'endless' ? 2.5 : 2.2);
       const due = state === 'fork' || (cardFor > 0 && k !== 'flap' && !p.wall) ? null : k; let note = null;
@@ -254,7 +255,7 @@ export async function startGame(mods, { canvas, uiRoot, video, fatal }) {
       missed -= dt; hintT -= dt; hintIn -= dt; if (inp.glide) hintT = Math.min(hintT, 0.4);
       if (state === 'ride' && !due && missed <= 0 && hintT <= 0 && hintIn < 0 && hints < 2 && p.mode === 'fly' && p.air > 1.5 && tt > 4.6 && cardFor <= 0 && !stage.herd.passing && clock - tempted > 1 && !inp.glide) { hintT = 2.4; hintIn = 14; hints++; }
       let show = due; if (!due && state === 'ride') { if (missed > 0 && !run.over && cardFor <= 0 && !stage.herd.pass) { show = missedSign; note = NEXT_TIME[show]; } else if (hintT > 0) show = 'glide'; }
-      if (p.wall && show === 'skill') note = control === 'camera' ? 'Đường bị chặn: chụm hai tay để phá' : 'Đường bị chặn: bấm E để phá';
+      if (p.wall && show === 'skill') note = control === 'camera' ? tr('Path blocked: hands together to break through', 'Đường bị chặn: chụm hai tay để phá') : tr('Path blocked: press E to break through', 'Đường bị chặn: bấm E để phá');
       if (note !== shownNote) { shownNote = note; prompt = undefined; } setPrompt(show, note, due === 'jump' || due === 'duck' ? tt - 0.35 : 0);
     }
     for (const it of stage.obstacles) { const d = it.o.s - p.s, v = d > -14 && d < 330; it.group.visible = v; if (v) it.update?.(p, dt, fx, camera); }
@@ -280,15 +281,15 @@ export async function startGame(mods, { canvas, uiRoot, video, fatal }) {
     rules.endLeg(run, id, env.length); state = 'transition'; setPrompt(null); endHold = 0;
     if (!next.length) { run.finished = true; chosen = { dir: 0, id: null }; return; }
     const i = forkLean > 0 ? 1 : 0; chosen = { dir: i * 2 - 1, id: next[i] };
-    ui.fork(null); sound('ui_ok'); ui.toast('Tiến vào ' + BIOMES[chosen.id].name);
+    ui.fork(null); sound('ui_ok'); ui.toast(tr('Entering ', 'Tiến vào ') + BIOMES[chosen.id].name);
     share.leg[1] = 0; loading = null; loadStage(chosen.id, (Math.random() * 1e6) | 0, (v) => { share.leg[1] = v; }, mode !== 'endless' && run.route.length === LEGS - 1).then((st) => { loading = st; }, failed);
   }
-  const failed = (e) => { console.error(e); fatal('Không tải được chặng đường tiếp theo. Hãy kiểm tra mạng rồi tải lại trang.'); };
+  const failed = (e) => { console.error(e); fatal(tr('The next region could not be loaded. Check your connection, then reload the page.', 'Không tải được chặng đường tiếp theo. Hãy kiểm tra mạng rồi tải lại trang.')); };
   function transition(dt) {
     const left = stage.env.length - player.s; fadeColor.set(MIST[stage.id] ?? '#dfe6e6'); fade = Math.max(fade, smooth(75, 14, left));
     if (left > 14) return; endHold += dt; fade = 1;
     if (run.finished) { if (endHold > 0.4) finish(); return; }
-    if (loading) { const st = loading; loading = null; activate(st); state = 'ride'; ui.show('ride'); arrive(st.id); if (pauseNext) { pauseNext = false; pause(); } } else if (endHold > 0.7) ui.show('loading', { progress: share.leg[1], label: 'Bay tới ' + BIOMES[chosen.id].name });
+    if (loading) { const st = loading; loading = null; activate(st); state = 'ride'; ui.show('ride'); arrive(st.id); if (pauseNext) { pauseNext = false; pause(); } } else if (endHold > 0.7) ui.show('loading', { progress: share.leg[1], label: tr('Flying to ', 'Bay tới ') + BIOMES[chosen.id].name });
   }
   // In an adventure a region opens for good the moment the rider gets there.
   function arrive(id) { const fresh = mode === 'explore' && !unlocked(save, id); if (mode === 'explore') rules.keep(save, 'biomes', id, storage); emit('game:leg', { id, fresh }); if (fresh) { sound('discover'); ui.unlock?.(id); } }
@@ -307,14 +308,14 @@ export async function startGame(mods, { canvas, uiRoot, video, fatal }) {
     if (starting) return; starting = true; const mine = ++ticket, stale = () => mine !== ticket;
     try {
       audio.unlock(); mode = rules.MODES.includes(o.mode) ? o.mode : 'explore'; if (BIOMES[o.start] && unlocked(save, o.start)) from = o.start; if (MOUNTS[o.mount]) want = o.mount; control = o.control === 'camera' && !q.has('nocam') ? 'camera' : 'keyboard';
-      if (control === 'camera' && !(await openCamera(o.seated, o.again, stale))) { if (stale()) return; control = 'keyboard'; emit('pose:off', {}); ui.toast('Chơi bằng bàn phím: mũi tên để bay, phím cách để nhảy, Shift để cúi.'); }
+      if (control === 'camera' && !(await openCamera(o.seated, o.again, stale))) { if (stale()) return; control = 'keyboard'; emit('pose:off', {}); ui.toast(tr('Playing with the keyboard: arrows to steer, Space to jump, Shift to duck.', 'Chơi bằng bàn phím: mũi tên để bay, phím cách để nhảy, Shift để cúi.')); }
       await begin(from, 0);
     } catch (e) { if (!stale()) failed(e); } finally { if (!stale()) starting = false; }
   }
   // The camera or the tracker is gone in the middle of things: the keyboard takes over, and a ride waits until the player has read why.
   function cameraOff(text) {
     if (state === 'menu' || control !== 'camera') return; control = 'keyboard'; here = 1; missing = 0; returning = false; emit('pose:off', { text });
-    if (state === 'ride' || state === 'fork') pause(); else if (state === 'transition') ui.toast('Chơi tiếp bằng bàn phím.');
+    if (state === 'ride' || state === 'fork') pause(); else if (state === 'transition') ui.toast(tr('Keep playing with the keyboard.', 'Chơi tiếp bằng bàn phím.'));
   }
   async function openCamera(seated, again, stale) {
     if (again && pose?.live) { heard(pose.input, seen.p); return true; } // still running and calibrated
@@ -329,7 +330,7 @@ export async function startGame(mods, { canvas, uiRoot, video, fatal }) {
     heard(pose.input, seen.p); return !stale() && pose.live;
   }
   async function begin(id, s) {
-    const seed = +(q.get('seed') ?? (Math.random() * 1e6) | 0), show = (v) => ui.show('loading', { progress: v, label: 'Dựng ' + BIOMES[id].name });
+    const seed = +(q.get('seed') ?? (Math.random() * 1e6) | 0), show = (v) => ui.show('loading', { progress: v, label: tr('Building ', 'Dựng ') + BIOMES[id].name });
     fadeColor.set('#dfe6e6'); state = 'boot'; fade = 1; canvas.classList.add('on'); /* covers the still picture while the loading screen hides both */ garden?.leave(); rig.holder.visible = fx.points.visible = true; if (!auto) show(0); world.eager = true; const skies = world.loadSkies(); skies.catch(() => {});
     if (stage?.id === id) { const m = pick(id); clear(stage); await needSpecies(needs(id, m)); stage.mount = m; stage.env = makeEnv(stage.leg, BIOMES[id], MOUNTS[m]); await populate(stage, seed); stage.root.visible = true; activate(stage, s); dropSpecies(needs(id, m)); } else activate(await loadStage(id, seed, show), s);
     await skies; world.eager = false;
@@ -337,7 +338,7 @@ export async function startGame(mods, { canvas, uiRoot, video, fatal }) {
     run = rules.newRun(mode); hud.mode = mode; hurt = dying = 0; cardFor = lookIn = 0; if (card) card.hidden = true; missing = 0; here = 1; pauseNext = false; state = 'ride'; ui.show('ride'); arrive(id);
   }
   let before = 'ride', pauseNext = false; // asked for between two legs: the next one starts paused
-  function pause() { if (state === 'transition' && !run?.finished) { if (!pauseNext) ui.toast('Sẽ tạm dừng khi tới nơi.'); pauseNext = true; } if (!['ride', 'fork'].includes(state)) return; before = state; here = 1; missing = 0; returning = false; state = 'pause'; setPrompt(null); ui.show('pause'); audio.pause(true); }
+  function pause() { if (state === 'transition' && !run?.finished) { if (!pauseNext) ui.toast(tr('The game will pause when you arrive.', 'Sẽ tạm dừng khi tới nơi.')); pauseNext = true; } if (!['ride', 'fork'].includes(state)) return; before = state; here = 1; missing = 0; returning = false; state = 'pause'; setPrompt(null); ui.show('pause'); audio.pause(true); }
   function resume() { if (state !== 'pause') return; state = before; ui.show('ride'); audio.pause(false); last = performance.now(); heard(kb.input, seen.k); }
   // Whatever the player collected is kept, however the ride ends.
   function bank() { if (run) rules.mergeRun(save, run, storage); run = null; }
@@ -345,7 +346,7 @@ export async function startGame(mods, { canvas, uiRoot, video, fatal }) {
   // An endless ride ends when the player says so: the region it stopped in counts too.
   const land = () => { hurt = dying = slow = missed = 0; here = 1; returning = false; ui.fork(null); audio.pause(false); run.route.push(stage.id); run.distance += player.s; finish(); };
   on('ui:pause', pause); on('ui:resume', resume); on('ui:quit', () => (mode === 'endless' && run && state === 'pause' ? land() : toMenu())); on('ui:again', () => { ui.fork(null); start({ mode, control, again: true }); });
-  on('ui:recalibrate', async () => { if (pose && control === 'camera' && await pose.calibrate()) ui.toast('Đã căn lại tư thế'); });
+  on('ui:recalibrate', async () => { if (pose && control === 'camera' && await pose.calibrate()) ui.toast(tr('Your position is set again', 'Đã căn lại tư thế')); });
   addEventListener('keydown', (e) => { if (e.repeat) return; if (e.code === 'Escape' || e.code === 'KeyP') state === 'pause' ? resume() : pause(); });
   document.addEventListener('visibilitychange', () => { if (document.hidden) { pause(); audio.pause(true); } else { last = performance.now(); if (state !== 'pause') audio.pause(false); } });
 
@@ -410,7 +411,7 @@ export async function startGame(mods, { canvas, uiRoot, video, fatal }) {
     const b = BIOMES[startId], m = q.get('mode'); mode = q.get('play') ?? 'explore'; share.leg[1] = 1;
     await begin(startId, +(q.get('s') ?? (m === 'fly' && b.sections[0].mode === 'run' ? b.sections[0].to + 60 : 0)));
   } else {
-    progress('dinos', 0, 'Mở cổng vườn thú cưỡi'); await garden.load(7, (v) => progress('leg', v)); for (let v; v !== view;) await garden.look(v = view); progress('dinos', 1); // the page may ask for another animal meanwhile
+    progress('dinos', 0, tr('Opening the mount garden', 'Mở cổng vườn thú cưỡi')); await garden.load(7, (v) => progress('leg', v)); for (let v; v !== view;) await garden.look(v = view); progress('dinos', 1); // the page may ask for another animal meanwhile
     home(); fade = 0; up = true; state = 'menu'; if (wish) start(wish); // fade: the picture under the canvas already shows the garden
     audio.preload(); world.loadSkies().catch((e) => console.warn(e));
   }

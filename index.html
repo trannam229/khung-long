@@ -1,13 +1,13 @@
 <!doctype html>
-<html lang="vi">
+<html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>Cưỡi Khủng Long</title>
-  <meta name="description" content="Cưỡi thằn lằn bay qua thế giới tiền sử. Điều khiển bằng cả cơ thể trước camera.">
+  <title>Dino Rider</title>
+  <meta name="description" content="Ride a pterosaur through the prehistoric world. Steer with your whole body in front of the camera.">
   <meta name="theme-color" content="#0f1612">
   <link rel="canonical" href="https://go-dino.vercel.app/">
-  <!-- shown when the link is shared; addresses must be absolute -->
+  <!-- shown when the link is shared; addresses must be absolute. Vietnamese like the words in preview.jpg -->
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://go-dino.vercel.app/">
   <meta property="og:site_name" content="Cưỡi Khủng Long">
@@ -38,11 +38,11 @@
 <body>
   <!-- the garden of the menu until the 3D one stands -->
   <img id="still" src="/garden.webp" alt="" width="1600" height="900" fetchpriority="high">
-  <canvas id="view" aria-label="Khung cảnh trò chơi 3D"></canvas>
+  <canvas id="view" aria-label="3D game view"></canvas>
   <main id="ui"></main>
   <video id="cam" muted playsinline aria-hidden="true" tabindex="-1"></video>
-  <div id="fatal" role="alertdialog" aria-label="Thông báo lỗi" hidden><p></p><button type="button">Tải lại trang</button></div>
-  <noscript>Trò chơi cần JavaScript để chạy.</noscript>
+  <div id="fatal" role="alertdialog" aria-label="Error" hidden><p></p><button type="button">Reload the page</button></div>
+  <noscript>The game needs JavaScript to run.</noscript>
   <script type="module" src="/src/main.js"></script>
 </body>
 </html>

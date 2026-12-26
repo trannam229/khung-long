@@ -26,6 +26,10 @@ for (const f of [1, 2, 3]) { await set({ flap: f }); await sleep(80); } await sl
 assert.equal(await p.evaluate(() => window.learned), true, 'tutorial finishes'); assert.equal(await p.evaluate(() => { document.querySelector('[name=learn]').checked = false; return ui.tutorial(); }), false, 'the box switches it off');
 // hands-free results
 await p.evaluate(() => demo.results()); await sleep(100); await set({ handsUp: false, glide: false, point: 1 }); await sleep(100); assert.equal(await p.evaluate(() => document.activeElement.textContent), 'Bản đồ'); await set({ point: 0 }); await sleep(60); await set({ point: -1 }); await sleep(60); await ev(); await set({ handsUp: true }); await sleep(100); assert.equal((await ev()).filter((x) => x[0] === 'again').length, 1);
+// the English page: no Vietnamese letter on any screen
+{ const en = await b.newPage({ viewport: { width: 1280, height: 720 } }), left = []; await en.goto('http://localhost:5180/dev/ui.html?lang=en'); await en.waitForFunction(() => window.__ready);
+  for (const [name, arg] of [['loading'], ['menu'], ['first'], ['calibrate', 'camera'], ['calibrate', 'stand'], ['calibrate', 'hold'], ['calibrate', 'near'], ['tutorial'], ['ride'], ['explore'], ['species'], ['prompt', 'jump'], ['fork'], ['pause'], ['map'], ['album'], ['results'], ['lost']]) left.push(...await en.evaluate(([n, a]) => { demo[n](a); return (document.getElementById('ui').innerHTML.match(/[^<>"]*[À-ÃÈ-ÊÌÍÒ-ÕÙÚÝà-ãè-êìíò-õùúýăđĩũơưĂĐĨŨƠƯẠ-ỹ][^<>"]*/g) ?? []).map((x) => n + ': ' + x); }, [name, arg]));
+  assert.deepEqual(left, []); await en.close(); }
 // hud cost
 const ms = await p.evaluate(() => { demo.ride(); const h = { score: 0, coins: 0, lives: 3, s: 0, length: 1500, altitude: 10, biomeName: 'x', combo: 1, charge: 0 }; const t = performance.now(); for (let i = 0; i < 2000; i++) { h.s = i * .4; h.altitude = 20 + Math.sin(i / 20) * 9; h.score = i; ui.hud(h); } return (performance.now() - t) / 2000; });
 // tab targets and text contrast sanity

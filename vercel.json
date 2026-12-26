@@ -1,0 +1,10 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "headers": [
+    {
+      "source": "/",
+      "has": [{ "type": "header", "key": "x-vercel-ip-country", "value": "VN" }],
+      "headers": [{ "key": "Set-Cookie", "value": "lang=vi; Path=/; Max-Age=86400; SameSite=Lax" }]
+    }
+  ]
+}

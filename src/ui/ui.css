@@ -149,7 +149,7 @@
   &.l { left: 4vw; @starting-style { translate: -40px 0; opacity: 0; } } &.r { right: 4vw; @starting-style { translate: 40px 0; opacity: 0; } & .fk-t { flex-direction: row-reverse; text-align: right; & .ic { scale: -1 1; } } & .fill { transform-origin: 100% 0; } }
   &.on { scale: 1.06; outline-color: var(--amber); }
   & .pic { aspect-ratio: 16/9; & > * { width: 100%; height: 100%; object-fit: cover; } }
-  & .fk-t { display: flex; align-items: center; gap: .9em; padding: .85em 1em 1.25em; & > .ic { width: 2.6em; height: 2.6em; color: var(--amber); } & b { display: block; font: 400 clamp(1.3rem, 2vw, 2.2rem)/1.12 var(--serif); } & span { color: var(--dim); } }
+  & .fk-t { display: flex; align-items: center; gap: .9em; padding: .85em 1em 1.25em; overflow-wrap: anywhere; & > .ic { width: 2.6em; height: 2.6em; color: var(--amber); } & b { display: block; font: 400 clamp(1.3rem, 2vw, 2.2rem)/1.12 var(--serif); } & span { color: var(--dim); } }
   & .fill { position: absolute; inset: auto 0 0; height: 10px; background: var(--amber); transform-origin: 0 0; scale: var(--k) 1; } }
 .ui .toast { position: absolute; left: 50%; bottom: 11vh; translate: -50% 0; width: max-content; max-width: min(90vw, 34em); padding: .55em 1.1em; background: var(--green); border-radius: 4px; font-size: 1.2em; font-weight: 600; text-align: center; text-wrap: balance; opacity: 0; transition: opacity .25s; z-index: 3; &.on { opacity: 1; } }
 .ui .hud.forking ~ .toast { bottom: calc(5vh + 5.2rem); } /* above the hint of the fork */
@@ -207,7 +207,7 @@
   .ui .hud .lives { top: 1.45rem; left: 6.6em; & .ic { width: 1.6em; height: 1.6em; } }
   .ui .hud .score b { font-size: 1.7em; } .ui .hud .score { right: 4.2em; top: 1.3rem; & span { font-size: 1.4em; min-width: 0; } } .ui .hud .amber b { font-size: 2em; }
   .ui .species { top: 21%; }
-  .ui .forks > p { bottom: 27vh; } .ui .fk { width: 43vw; top: 24%; &.on { scale: 1.02; } &.l { left: 4vw; } &.r { right: 4vw; } & .pic { aspect-ratio: 1; } & .fk-t { gap: .4em; padding: .7em .6em 1.2em; align-items: start; & > .ic { width: 1.5em; height: 1.5em; } } }
+  .ui .forks > p { bottom: 27vh; } .ui.ui .fk { width: 43vw; /* .ui.ui: also over .far */ top: 24%; &.on { scale: 1.02; } &.l { left: 4vw; } &.r { right: 4vw; } & .pic { aspect-ratio: 1; } & .fk-t { gap: .4em; padding: .7em .6em 1.2em; align-items: start; & > .ic { width: 1.5em; height: 1.5em; } } }
   .ui .prompt.left { left: 34%; } .ui .prompt.right { left: 66%; }
   .ui .page-in > header { gap: 1em; } .ui .res .page-in > header { flex-wrap: wrap; } .ui .stars .ic { width: 2.4em; height: 2.4em; }
   .ui .stops { grid-auto-flow: row; gap: .7em; & li { display: flex; align-items: center; gap: .9em; & .pic { width: 6.4em; flex: none; } & b { margin: 0; } } & li + li::before { width: 0; left: 3.1em; top: -.7em; height: .7em; border: 0; border-left: 3px dashed var(--amber); } }

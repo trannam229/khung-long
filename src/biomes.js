@@ -1,3 +1,4 @@
+import { VI, tr } from './lang.js';
 // Shared route data: the regions the player explores. Distances in metres along the leg (s).
 // mode 'run' = mount gallops on the ground, 'fly' = airborne. A fly section after a run section starts at a cliff/ramp.
 // cruise: resting flight height as a share of the corridor.
@@ -15,7 +16,7 @@ export const BIOMES = {
     packs: [], far: [['brachiosaurus', 2]],
   },
   banyan: {
-    name: 'Rừng Đa Cổ Thụ', sub: 'Ancient Banyan Forest', length: 2400, sky: 'kloofendal_28d_misty_puresky',
+    name: 'Rừng Đa Cổ Thụ', sub: 'Banyan Forest', length: 2400, sky: 'kloofendal_28d_misty_puresky',
     sections: [{ to: 1840, mode: 'run' }, { to: 2400, mode: 'fly' }],
     obstacles: ['log', 'root', 'branch_low', 'rock', 'stump', 'vine', 'log_low', 'branch_high'],
     cruise: 0.3, air: 4, rest: 3,
@@ -95,23 +96,24 @@ export const BIOMES = {
     packs: [['parasaurolophus', 4], ['triceratops', 6], ['velociraptor', 6]], far: [['brachiosaurus', 2]],
   },
 };
+if (!VI) for (const b of Object.values(BIOMES)) b.name = b.sub; // sub: the English name
 export const SPECIES = {
-  pteranodon: { name: 'Dực Long Không Răng', sub: 'Pteranodon', fact: 'Sải cánh tới 6-7 mét, không có răng, ăn cá.', size: 'Sải cánh 6 m', period: 'Phấn Trắng muộn' },
-  brachiosaurus: { name: 'Thằn Lằn Tay Dài', sub: 'Brachiosaurus', fact: 'Chân trước dài hơn chân sau, đầu cao ngang toà nhà bốn tầng.', size: 'Dài 22 m', period: 'Jura muộn' },
-  triceratops: { name: 'Khủng Long Ba Sừng', sub: 'Triceratops', fact: 'Hộp sọ dài hơn 2 mét, thuộc loại lớn nhất trong các loài trên cạn.', size: 'Dài 8,5 m', period: 'Phấn Trắng muộn' },
-  tyrannosaurus: { name: 'Khủng Long Bạo Chúa', sub: 'Tyrannosaurus rex', fact: 'Lực cắn mạnh bậc nhất trong các loài động vật trên cạn.', size: 'Dài 12,5 m', period: 'Phấn Trắng muộn' },
-  velociraptor: { name: 'Khủng Long Ăn Thịt Nhanh', sub: 'Velociraptor', fact: 'Có lông vũ, chỉ to bằng một con gà tây lớn.', size: 'Dài 2 m', period: 'Phấn Trắng muộn' },
-  stegosaurus: { name: 'Khủng Long Phiến Sừng', sub: 'Stegosaurus', fact: 'Đuôi mang bốn gai dài để tự vệ.', size: 'Dài 8 m', period: 'Jura muộn' },
-  parasaurolophus: { name: 'Khủng Long Mào Ống', sub: 'Parasaurolophus', fact: 'Mào rỗng có thể khuếch đại tiếng gọi như kèn.', size: 'Dài 9 m', period: 'Phấn Trắng muộn' },
-  ankylosaurus: { name: 'Khủng Long Bọc Giáp', sub: 'Ankylosaurus', fact: 'Chuỳ đuôi có thể đập gãy xương đối thủ.', size: 'Dài 7 m', period: 'Phấn Trắng muộn' },
-  spinosaurus: { name: 'Thằn Lằn Gai', sub: 'Spinosaurus', fact: 'Buồm lưng cao hơn 1,5 mét, sống gần nước và săn cá.', size: 'Dài 14 m', period: 'Phấn Trắng' },
-  elasmosaurus: { name: 'Thằn Lằn Cổ Rắn', sub: 'Elasmosaurus', fact: 'Bò sát biển, không phải khủng long. Cổ có hơn 70 đốt sống.', size: 'Dài 10 m', period: 'Phấn Trắng muộn' },
-  mosasaurus: { name: 'Thương Long', sub: 'Mosasaurus', fact: 'Bò sát biển, họ hàng của thằn lằn và rắn. Đuôi có vây như đuôi cá mập.', size: 'Dài 13 m', period: 'Phấn Trắng muộn' },
-  ophthalmosaurus: { name: 'Ngư Long Mắt To', sub: 'Ophthalmosaurus', fact: 'Mắt rộng hơn 20 cm để săn mồi ở vùng nước tối.', size: 'Dài 5 m', period: 'Jura' },
-  archelon: { name: 'Rùa Biển Khổng Lồ', sub: 'Archelon', fact: 'Loài rùa lớn nhất từng biết, mai phủ da dai thay vì vảy cứng.', size: 'Dài 4,5 m', period: 'Phấn Trắng muộn' },
-  parapuzosia: { name: 'Cúc Đá Khổng Lồ', sub: 'Parapuzosia', fact: 'Họ hàng của mực, sống trong vỏ xoắn rộng gần 2 mét.', size: 'Vỏ rộng 1,8 m', period: 'Phấn Trắng muộn' },
-  nanuqsaurus: { name: 'Bạo Chúa Bắc Cực', sub: 'Nanuqsaurus', fact: 'Họ hàng của T. rex, sống ở Alaska nơi mùa đông tối hàng tháng. Bộ lông là phỏng đoán.', size: 'Dài 8 m', period: 'Phấn Trắng muộn' },
-  pachyrhinosaurus: { name: 'Khủng Long Mũi Dày', sub: 'Pachyrhinosaurus', fact: 'Trên mũi là một khối xương dày thay cho sừng.', size: 'Dài 6 m', period: 'Phấn Trắng muộn' },
-  edmontosaurus: { name: 'Khủng Long Mỏ Vịt', sub: 'Edmontosaurus', fact: 'Sống thành đàn lớn, có thể ở lại Bắc Cực cả mùa đông.', size: 'Dài 9 m', period: 'Phấn Trắng muộn' },
-  troodon: { name: 'Thợ Săn Đêm', sub: 'Troodon', fact: 'Mắt to và não lớn so với cơ thể, hợp với đêm dài vùng cực.', size: 'Dài 2,5 m', period: 'Phấn Trắng muộn' },
+  pteranodon: { name: tr('Pteranodon', 'Dực Long Không Răng'), sub: tr('Pteranodon longiceps', 'Pteranodon'), fact: tr('Wingspan of 6 to 7 meters, no teeth at all, lived on fish.', 'Sải cánh tới 6-7 mét, không có răng, ăn cá.'), size: tr('Wingspan 6 m', 'Sải cánh 6 m'), period: tr('Late Cretaceous', 'Phấn Trắng muộn') },
+  brachiosaurus: { name: tr('Brachiosaurus', 'Thằn Lằn Tay Dài'), sub: tr('Brachiosaurus altithorax', 'Brachiosaurus'), fact: tr('Front legs longer than the back ones, head as high as a four-story house.', 'Chân trước dài hơn chân sau, đầu cao ngang toà nhà bốn tầng.'), size: tr('22 m long', 'Dài 22 m'), period: tr('Late Jurassic', 'Jura muộn') },
+  triceratops: { name: tr('Triceratops', 'Khủng Long Ba Sừng'), sub: tr('Triceratops horridus', 'Triceratops'), fact: tr('Its skull was over 2 meters long, among the largest of any land animal.', 'Hộp sọ dài hơn 2 mét, thuộc loại lớn nhất trong các loài trên cạn.'), size: tr('8.5 m long', 'Dài 8,5 m'), period: tr('Late Cretaceous', 'Phấn Trắng muộn') },
+  tyrannosaurus: { name: tr('T. rex', 'Khủng Long Bạo Chúa'), sub: tr('Tyrannosaurus rex', 'Tyrannosaurus rex'), fact: tr('One of the strongest bites of any land animal.', 'Lực cắn mạnh bậc nhất trong các loài động vật trên cạn.'), size: tr('12.5 m long', 'Dài 12,5 m'), period: tr('Late Cretaceous', 'Phấn Trắng muộn') },
+  velociraptor: { name: tr('Velociraptor', 'Khủng Long Ăn Thịt Nhanh'), sub: tr('Velociraptor mongoliensis', 'Velociraptor'), fact: tr('Had feathers and was only as big as a large turkey.', 'Có lông vũ, chỉ to bằng một con gà tây lớn.'), size: tr('2 m long', 'Dài 2 m'), period: tr('Late Cretaceous', 'Phấn Trắng muộn') },
+  stegosaurus: { name: tr('Stegosaurus', 'Khủng Long Phiến Sừng'), sub: tr('Stegosaurus stenops', 'Stegosaurus'), fact: tr('Four long spikes on the tail kept attackers away.', 'Đuôi mang bốn gai dài để tự vệ.'), size: tr('8 m long', 'Dài 8 m'), period: tr('Late Jurassic', 'Jura muộn') },
+  parasaurolophus: { name: tr('Parasaurolophus', 'Khủng Long Mào Ống'), sub: tr('Parasaurolophus walkeri', 'Parasaurolophus'), fact: tr('The hollow crest could make its call louder, like a horn.', 'Mào rỗng có thể khuếch đại tiếng gọi như kèn.'), size: tr('9 m long', 'Dài 9 m'), period: tr('Late Cretaceous', 'Phấn Trắng muộn') },
+  ankylosaurus: { name: tr('Ankylosaurus', 'Khủng Long Bọc Giáp'), sub: tr('Ankylosaurus magniventris', 'Ankylosaurus'), fact: tr('A blow of its tail club could break bones.', 'Chuỳ đuôi có thể đập gãy xương đối thủ.'), size: tr('7 m long', 'Dài 7 m'), period: tr('Late Cretaceous', 'Phấn Trắng muộn') },
+  spinosaurus: { name: tr('Spinosaurus', 'Thằn Lằn Gai'), sub: tr('Spinosaurus aegyptiacus', 'Spinosaurus'), fact: tr('A sail over 1.5 meters high. It lived near water and hunted fish.', 'Buồm lưng cao hơn 1,5 mét, sống gần nước và săn cá.'), size: tr('14 m long', 'Dài 14 m'), period: tr('Cretaceous', 'Phấn Trắng') },
+  elasmosaurus: { name: tr('Elasmosaurus', 'Thằn Lằn Cổ Rắn'), sub: tr('Elasmosaurus platyurus', 'Elasmosaurus'), fact: tr('A marine reptile, not a dinosaur. Its neck had more than 70 vertebrae.', 'Bò sát biển, không phải khủng long. Cổ có hơn 70 đốt sống.'), size: tr('10 m long', 'Dài 10 m'), period: tr('Late Cretaceous', 'Phấn Trắng muộn') },
+  mosasaurus: { name: tr('Mosasaurus', 'Thương Long'), sub: tr('Mosasaurus hoffmannii', 'Mosasaurus'), fact: tr('A marine reptile related to lizards and snakes. Its tail had a fin like a shark.', 'Bò sát biển, họ hàng của thằn lằn và rắn. Đuôi có vây như đuôi cá mập.'), size: tr('13 m long', 'Dài 13 m'), period: tr('Late Cretaceous', 'Phấn Trắng muộn') },
+  ophthalmosaurus: { name: tr('Ophthalmosaurus', 'Ngư Long Mắt To'), sub: tr('Ophthalmosaurus icenicus', 'Ophthalmosaurus'), fact: tr('Eyes over 20 cm wide for hunting in dark water.', 'Mắt rộng hơn 20 cm để săn mồi ở vùng nước tối.'), size: tr('5 m long', 'Dài 5 m'), period: tr('Jurassic', 'Jura') },
+  archelon: { name: tr('Archelon', 'Rùa Biển Khổng Lồ'), sub: tr('Archelon ischyros', 'Archelon'), fact: tr('The largest turtle known. Leathery skin covered its shell instead of hard plates.', 'Loài rùa lớn nhất từng biết, mai phủ da dai thay vì vảy cứng.'), size: tr('4.5 m long', 'Dài 4,5 m'), period: tr('Late Cretaceous', 'Phấn Trắng muộn') },
+  parapuzosia: { name: tr('Parapuzosia', 'Cúc Đá Khổng Lồ'), sub: tr('Parapuzosia seppenradensis', 'Parapuzosia'), fact: tr('A relative of squid that lived in a coiled shell almost 2 meters wide.', 'Họ hàng của mực, sống trong vỏ xoắn rộng gần 2 mét.'), size: tr('Shell 1.8 m wide', 'Vỏ rộng 1,8 m'), period: tr('Late Cretaceous', 'Phấn Trắng muộn') },
+  nanuqsaurus: { name: tr('Nanuqsaurus', 'Bạo Chúa Bắc Cực'), sub: tr('Nanuqsaurus hoglundi', 'Nanuqsaurus'), fact: tr('A relative of T. rex from Alaska, where winter stays dark for months. Its coat of feathers is a guess.', 'Họ hàng của T. rex, sống ở Alaska nơi mùa đông tối hàng tháng. Bộ lông là phỏng đoán.'), size: tr('8 m long', 'Dài 8 m'), period: tr('Late Cretaceous', 'Phấn Trắng muộn') },
+  pachyrhinosaurus: { name: tr('Pachyrhinosaurus', 'Khủng Long Mũi Dày'), sub: tr('Pachyrhinosaurus canadensis', 'Pachyrhinosaurus'), fact: tr('A thick mass of bone sat on its nose instead of a horn.', 'Trên mũi là một khối xương dày thay cho sừng.'), size: tr('6 m long', 'Dài 6 m'), period: tr('Late Cretaceous', 'Phấn Trắng muộn') },
+  edmontosaurus: { name: tr('Edmontosaurus', 'Khủng Long Mỏ Vịt'), sub: tr('Edmontosaurus regalis', 'Edmontosaurus'), fact: tr('Lived in large herds and may have stayed in the Arctic all winter.', 'Sống thành đàn lớn, có thể ở lại Bắc Cực cả mùa đông.'), size: tr('9 m long', 'Dài 9 m'), period: tr('Late Cretaceous', 'Phấn Trắng muộn') },
+  troodon: { name: tr('Troodon', 'Thợ Săn Đêm'), sub: tr('Troodon formosus', 'Troodon'), fact: tr('Big eyes and a large brain for its size, good for long polar nights.', 'Mắt to và não lớn so với cơ thể, hợp với đêm dài vùng cực.'), size: tr('2.5 m long', 'Dài 2,5 m'), period: tr('Late Cretaceous', 'Phấn Trắng muộn') },
 };

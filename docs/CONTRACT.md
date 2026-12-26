@@ -9,7 +9,7 @@ Target: "sống động và realistic". Not low-poly, not cartoon, not plastic.
 - Vite + three 0.188 (WebGLRenderer, WebGL2) + vanilla ES modules. No new npm packages. No React. No TypeScript.
 - `three@0.188` removed `PCFSoftShadowMap`; check APIs in `node_modules/three` instead of memory.
 - Own only the files listed for your module. Need something from another module: use its interface below; if it is not there yet, stub it in your own `dev/<module>.html` page.
-- UI text is Vietnamese with full diacritics. Code comments in English, short.
+- UI text is English and Vietnamese (full diacritics), side by side: `tr('Jump', 'Nhảy')` from `src/lang.js`. Code comments in English, short.
 - Units metres, Y up. The player travels toward **-Z**. All GLB models face **+Z** (glTF forward), origin at ground between the feet, real-world scale.
 - Do not download anything. All assets are already in `public/` and `assets-src/`.
 - Dev server already runs at http://localhost:5180 (Vite, whole repo is served, so `/dev/x.html` works). Never start another one, never stop it.

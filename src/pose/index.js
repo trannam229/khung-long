@@ -1,22 +1,23 @@
 // Camera + pose detection + gestures. Frames go only to a local worker and are closed right after use.
 import { createRecognizer, createPicker, neutralise } from './gestures.js';
 import { emit, on } from '../bus.js';
+import { tr } from '../lang.js';
 
 // onStatus(code, detail) codes. Text for the UI; everything after 'error' in this list is a camera problem.
 export const STATUS_TEXT = {
-  loading: 'Đang tải bộ nhận diện tư thế…',
-  camera: 'Hãy cho phép dùng camera trong trình duyệt.',
-  ready: 'Camera đã sẵn sàng.',
-  found: 'Đã thấy bạn!',
-  lost: 'Không thấy bạn. Hãy đứng vào giữa khung hình.',
-  fallback: 'Máy đang nhận diện ở chế độ dự phòng, có thể chậm hơn.',
-  error: 'Không khởi động được bộ nhận diện tư thế. Bạn vẫn chơi được bằng bàn phím.',
-  denied: 'Camera đang bị chặn. Hãy cho phép camera ở biểu tượng cạnh thanh địa chỉ rồi thử lại.',
-  'no-device': 'Không tìm thấy camera. Hãy cắm camera hoặc chơi bằng bàn phím.',
-  busy: 'Camera đang được ứng dụng khác dùng. Hãy đóng ứng dụng đó rồi thử lại.',
-  insecure: 'Trình duyệt chỉ mở camera trên trang https hoặc localhost.',
-  unsupported: 'Trình duyệt này không hỗ trợ camera. Hãy dùng Chrome, Edge, Safari hoặc Firefox bản mới.',
-  ended: 'Camera đã ngắt kết nối. Hãy cắm lại rồi thử lại.',
+  loading: tr('Loading the pose tracker…', 'Đang tải bộ nhận diện tư thế…'),
+  camera: tr('Please allow the camera in your browser.', 'Hãy cho phép dùng camera trong trình duyệt.'),
+  ready: tr('The camera is ready.', 'Camera đã sẵn sàng.'),
+  found: tr('There you are!', 'Đã thấy bạn!'),
+  lost: tr('We cannot see you. Stand in the middle of the picture.', 'Không thấy bạn. Hãy đứng vào giữa khung hình.'),
+  fallback: tr('Pose tracking runs in backup mode and may be slower.', 'Máy đang nhận diện ở chế độ dự phòng, có thể chậm hơn.'),
+  error: tr('Pose tracking did not start. You can still play with the keyboard.', 'Không khởi động được bộ nhận diện tư thế. Bạn vẫn chơi được bằng bàn phím.'),
+  denied: tr('The camera is blocked. Allow it with the icon next to the address bar, then try again.', 'Camera đang bị chặn. Hãy cho phép camera ở biểu tượng cạnh thanh địa chỉ rồi thử lại.'),
+  'no-device': tr('No camera found. Plug one in or play with the keyboard.', 'Không tìm thấy camera. Hãy cắm camera hoặc chơi bằng bàn phím.'),
+  busy: tr('Another app is using the camera. Close it, then try again.', 'Camera đang được ứng dụng khác dùng. Hãy đóng ứng dụng đó rồi thử lại.'),
+  insecure: tr('Browsers only open the camera on https pages or localhost.', 'Trình duyệt chỉ mở camera trên trang https hoặc localhost.'),
+  unsupported: tr('This browser does not support the camera. Use a recent Chrome, Edge, Safari or Firefox.', 'Trình duyệt này không hỗ trợ camera. Hãy dùng Chrome, Edge, Safari hoặc Firefox bản mới.'),
+  ended: tr('The camera was disconnected. Plug it back in, then try again.', 'Camera đã ngắt kết nối. Hãy cắm lại rồi thử lại.'),
 };
 
 const CODES_BAD = new Set(['error', 'denied', 'no-device', 'busy', 'insecure', 'unsupported']);
