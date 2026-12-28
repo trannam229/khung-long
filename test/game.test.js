@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { LEGS, BIOMES, START } from '../src/biomes.js';
-import { MOUNTS, zone } from '../src/mounts.js';
+import { MOUNTS, owned, unlocked, zone } from '../src/mounts.js';
 import { createPlayer, place, step, collide, hit, overlaps, clamp, rng, RUN_SPEED, FLY_MIN, FLY_MAX, GRACE } from '../src/game/physics.js';
 import { planLeg, createBot, nextRow, ram, signFor, FORK_FROM, passFree, passMoments, passOrder, PASS } from '../src/game/plan.js';
-import { MODES, newRun, addSpecies, addPickup, addNear, addHit, feed, buy, wear, endLeg, loadSave, mergeRun, keep, stars, forkChoices, START_LIVES } from '../src/game/rules.js';
+import { MODES, newRun, addSpecies, addPickup, addNear, addHit, feed, buy, wear, endLeg, loadSave, mergeRun, keep, stars, forkChoices, apart, openAll, START_LIVES } from '../src/game/rules.js';
 
 import { blockers, makeLane, seats } from '../src/game/lane.js';
 import { makeLayout } from '../src/world/layout.js';
@@ -145,6 +145,12 @@ test('the shop: pays once, never on credit, remembers what was bought and worn',
   assert.equal(buy(save, 'triceratops', 400, ls), true); assert.equal(buy(save, 'triceratops', 0, ls), false, 'twice'); assert.equal(buy(save, 'tyrannosaurus', 1200, ls), false, 'too dear'); assert.equal(buy(save, 'triceratops/gold', undefined, ls), false, 'no price');
   assert.equal(buy(save, 'triceratops/gold', 100, ls), true); wear(save, 'triceratops', 'gold', ls);
   const again = loadSave(ls); assert.deepEqual([again.coins, again.mounts, again.skins, again.wear], [0, { triceratops: 1 }, { 'triceratops/gold': 1 }, { triceratops: 'gold' }]);
+});
+
+test('/voigau opens everything and leaves the real save alone', () => {
+  const ls = memory(), real = loadSave(ls); real.coins = 500; buy(real, 'triceratops', 400, ls); const before = ls.getItem('cuoi-khung-long');
+  const own = apart(ls), save = openAll(loadSave(own)); assert.ok(Object.keys(BIOMES).every((b) => unlocked(save, b)) && Object.keys(MOUNTS).every((m) => owned(save, m) && save.skins[m + '/gold']));
+  wear(save, 'tyrannosaurus', 'gold', own); assert.equal(ls.getItem('cuoi-khung-long'), before); assert.equal(loadSave(own).wear.tyrannosaurus, 'gold');
 });
 
 test('a wall opens only for a mount that was told to ram it; food and walls come up in every adventure', () => {

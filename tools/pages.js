@@ -21,6 +21,8 @@ const VI = [
 export const vietnamese = (html) => VI.reduce((h, [en, vi]) => { if (h.split(en).length < 2) throw new Error('index.html has changed, not found: ' + en); return h.replace(en, vi); }, html);
 const wantsVi = (url = '') => new URLSearchParams(url.split('?')[1]).get('lang') === 'vi';
 
+const voigau = (req, res, next) => { const [path, query] = req.url.split('?'); if (path !== '/voigau') return next(); res.writeHead(307, { location: '/?voigau=1' + (query ? '&' + query : '') }).end(); }; // the redirect in vercel.json
+
 export const pages = () => ({
   name: 'pages', enforce: 'post',
   transformIndexHtml: { order: 'pre', handler: (html, { server, path, originalUrl }) => (server && path === '/index.html' && wantsVi(originalUrl) ? vietnamese(html) : html) },
@@ -28,5 +30,6 @@ export const pages = () => ({
     const html = bundle['index.html'].source; delete bundle['index.html'];
     this.emitFile({ type: 'asset', fileName: 'en.html', source: html }); this.emitFile({ type: 'asset', fileName: 'vi.html', source: vietnamese(html) });
   },
-  configurePreviewServer({ middlewares }) { middlewares.use((req, _, next) => { if (req.url.split('?')[0] === '/') req.url = wantsVi(req.url) ? '/vi.html' : '/en.html'; next(); }); }, // what vercel.json does
+  configureServer({ middlewares }) { middlewares.use(voigau); },
+  configurePreviewServer({ middlewares }) { middlewares.use(voigau); middlewares.use((req, _, next) => { if (req.url.split('?')[0] === '/') req.url = wantsVi(req.url) ? '/vi.html' : '/en.html'; next(); }); }, // what vercel.json does
 });

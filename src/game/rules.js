@@ -1,6 +1,7 @@
 // Score, lives, stars, save file. Pure: storage is passed in.
 import { BIOMES, LEGS } from '../biomes.js';
-import { unlocked } from '../mounts.js';
+import { MOUNTS, unlocked } from '../mounts.js';
+import { SKINS } from '../skins.js';
 import { tr } from '../lang.js';
 export const START_LIVES = 3; // a hit takes a whole one, whatever heals gives back half
 const KEY = 'cuoi-khung-long';
@@ -46,6 +47,13 @@ export function mergeRun(save, r, ls) {
   if (r.finished) { const k = r.route.join('>'); save.routes[k] = Math.max(save.routes[k] || 0, r.score); }
   writeSave(save, ls);
   return record;
+}
+// The link /voigau: every region, mount and skin is open. It plays on a save file of its own, so the real one keeps its coins and what was bought.
+export const apart = (ls) => ({ getItem: (k) => ls.getItem(k + ':voigau'), setItem: (k, v) => ls.setItem(k + ':voigau', v) });
+export function openAll(save) {
+  for (const b in BIOMES) save.biomes[b] ||= 1;
+  for (const m in MOUNTS) { save.mounts[m] = 1; for (const s in SKINS) save.skins[m + '/' + s] = 1; }
+  return save;
 }
 // key: a mount, or 'mount/skin'. Returns false, and takes nothing, if the purse is too light or it is bought already.
 export function buy(save, key, price, ls) { const book = key.includes('/') ? save.skins : save.mounts; if (book[key] || !(price >= 0) || save.coins < price) return false; save.coins -= price; book[key] = 1; writeSave(save, ls); return true; }

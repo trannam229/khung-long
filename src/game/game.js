@@ -29,7 +29,8 @@ export async function startGame(mods, { canvas, uiRoot, video, fatal }) {
   const ui = mods.createUI(uiRoot), audio = mods.createAudio();
   on('ui:volume', ({ v }) => audio.setVolume(q.has('mute') ? 0 : v)); // registered before the first await: the UI sends the stored volume at once
   let storage = null; try { storage = localStorage; } catch { storage = { getItem: () => null, setItem() {} }; }
-  const save = rules.loadSave(storage);
+  const gift = q.has('voigau'); if (gift) storage = rules.apart(storage);
+  const save = rules.loadSave(storage); if (gift) rules.openAll(save);
 
   // Real progress: every loader reports into its own share.
   const share = { world: [0.2, 0], flora: [0.3, 0], dinos: [0.2, 0], leg: [0.3, 0] };

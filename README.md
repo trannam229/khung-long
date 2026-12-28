@@ -40,6 +40,8 @@ Xu cổ nhặt ở cả hai chế độ, dùng trong **Vườn thú cưỡi** đ
 
 Lúc đầu chỉ xuất phát được từ Sông Rừng Rậm; vùng chưa mở hiện dấu hỏi. Mở thẳng một vùng đã mở khóa bằng link: thêm `?biome=volcano`.
 
+Link `/voigau` mở sẵn mọi vùng, thú cưỡi và bộ da, không cần xu. Chế độ này dùng file lưu riêng, nên xu và đồ đã mua ở bản thường giữ nguyên.
+
 ## Menu
 
 Menu là vách một hang đá, nhìn ra Vườn thú cưỡi. Mỗi 9 giây máy quay sang một con khác, thứ tự xáo lại mỗi lần mở trang; bấm bảng tên để xem con đó trong vườn. Thằn lằn bay không có trong vòng này vì dáng đứng gập cánh không đẹp. Máy bật giảm chuyển động thì chỉ hiện một con. Chữ đẽo đá là font tự tạo: `python3 tools/font.py` ghi lại `src/ui/fonts/hewn.woff2`.
