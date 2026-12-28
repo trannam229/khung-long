@@ -4,8 +4,8 @@ import * as THREE from 'three';
 import { ImprovedNoise } from 'three/addons/math/ImprovedNoise.js';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { rng, lerp, clamp, smooth } from './physics.js';
-import { fallHeight, FALL_FROM, FALL_TO } from './plan.js';
-import { makeGaze, makeBite, LENGTH } from './herd.js';
+import { fallHeight, FALL_FROM, FALL_TO, LOW } from './plan.js';
+import { makeGaze, makeBite, LENGTH, INFO } from './herd.js';
 import { BIOMES } from '../biomes.js';
 import { lavaMaterial as lavaRiver } from '../world/effects.js';
 import { towerRadius } from '../world/layout.js';
@@ -327,6 +327,7 @@ export async function buildObstacles(plan, env, biomeId, { flora, dinos, root, s
         break;
       }
       case 'barrier': {
+        if (o.beast) { guards(o, item, { env, dinos, ground, R, swim: BIOMES[biomeId].swim }); break; }
         const it = o.items[0], W = it.w / 2, tall = it.top - it.y, swim = BIOMES[biomeId].swim, air = !swim && biomeId !== 'jungle_river' && it.top > gy + 9 + (env.tall ?? 0); item.ice = swim || (biomeId === 'polar_night' && !air);
         if (air) { // in the air: columns of the region's own rock, shoulder to shoulder up to the ceiling and lower towards both ends
           const half = W - 3, low = Math.min(gy, env.waterY ?? 1e9) - 2.5, k = it.top - low > 90 ? 1.6 : 1, parts = []; item.stone = true; // k: from the floor of a deep valley fewer and thicker ones
@@ -423,6 +424,45 @@ export async function buildObstacles(plan, env, biomeId, { flora, dinos, root, s
     await slice();
   }
   return list;
+}
+// Big animals that stand in the way. They threaten whoever comes near and give way only to the skill: item.drive(p, how) throws them aside, then they run off.
+// On foot two of them put their heads together, a crocodile lies across the way. In the air three spread their wings side by side, in the sea a large one turns its flank or two sharks circle; they keep themselves in front of the rider.
+function guards(o, item, { env, dinos, ground, R, swim }) {
+  const id = o.beast, g = item.group, half = env.corridor(o.s).half, air = o.boxes[0].y1 - o.boxes[0].y0 > 14, low = LOW.has(id), L = LENGTH[id], big = air ? (swim ? clamp(13 / L, 1.2, 1.8) : 2.6) : low ? clamp((2 * half + 1) / L, 1, 1.25) : clamp((half + 1.4) / (L * 0.62), 1.05, 1.45), first = R(0, 1) < 0.5 ? -1 : 1;
+  let t = 0, k = -1, how = '', next = 0; const at = { u: 0, y: 0, set: false };
+  const all = (low || (swim && L > 10) ? [0] : air && !swim ? [0, -1, 1] : [first, -first]).map((off, i) => {
+    const S = off || first;
+    const d = dinos.spawn(id), m = d.object, a = { d, m, S, i, u: air ? 0 : low ? S * (INFO[id].ends[0] + INFO[id].ends[1]) / 2 * big : S * Math.max(INFO[id].ends[1] * big, half) * 0.62, z: air ? 0 : low ? 0 : -1.6 - i * 0.8, off: air ? off : 0, yaw: air ? (swim ? -S * 1.2 : 0) : low ? -S * 1.45 : -S * 1.05, gaze: makeGaze(m), bite: makeBite(d), was: '', busy: 0 };
+    d.id = id; m.scale.setScalar(big * (air && !swim && off ? 0.75 : 1)); m.rotation.order = 'YXZ'; m.userData.air = air; g.add(m); o.items.push({ u: a.u, side: S, d }); return a;
+  });
+  const play = (a, n, o2) => { if (a.was !== n) { a.was = n; a.d.play(n, o2); } }, still = low && all[0].d.actions?.rest ? 'rest' : 'idle';
+  item.drive = (p, h) => { k = 0; how = h; for (const a of all) { a.S = low ? Math.sign(a.u - p.u) || a.S : a.S; a.u0 = a.m.position.x; a.y0 = a.m.position.y; a.z0 = a.m.position.z; a.yaw0 = a.yaw; a.was = ''; } };
+  item.update = (p, dt, fx, camera) => {
+    const s = o.s - p.s; t += dt; if (k >= 0) k += dt; if (k < 0 && s > 120) next = 0;
+    if (k < 0 && s < (low ? 18 : 58) && s > 0 && t > next) { // the crocodile lies still until the rider is close
+      next = t + (p.wall === o ? 2.6 : 3.4); for (const a of all) a.busy = t + 1.7 + a.i * 0.2; fx.sound(INFO[id].voice, all[0].m, 1); fx.shake(p.wall === o ? 0.35 : 0.2); }
+    for (const a of all) {
+      const { m, S, i } = a; let open = 0;
+      if (k < 0) {
+        const mad = a.busy > t ? Math.sin(Math.PI * clamp((a.busy - t) / 1.9, 0, 1)) : 0, near = smooth(70, 30, s);
+        if (air) { // hangs in front of the rider, wherever he goes
+          const y = clamp(p.y - (swim ? 0.5 : 1.5), o.boxes[0].y0 + 6, o.boxes[0].y1 - 3); if (!at.set) { at.set = true; at.u = 0; at.y = y; } const c = 1 - Math.exp(-3 * dt); at.u += (clamp(p.u, -half, half) - at.u) * c * near; at.y += (y - at.y) * c;
+          play(a, swim ? 'swim' : 'fly', { rate: swim ? 1 : 1.25 }); m.position.set(at.u + a.off * (swim ? 1.5 : half * 0.4 + 5) + Math.sin(t * 0.7 + i) * 0.8, at.y + a.off * (swim ? 2.2 : 0.8) + Math.sin(t * 1.3 + i * 2) * 0.5, mad * 3 - (swim ? 0 : Math.abs(a.off) * 4)); a.yaw = (swim ? -S * (1.3 - 0.25 * near) : -a.off * 0.25) + 0.12 * Math.sin(t * 0.9 + i); m.rotation.set(swim ? 0 : -0.42, a.yaw, 0.06 * Math.sin(t)); open = Math.max(mad, 0.25 * near);
+          if (swim && s < 70 && Math.random() < dt * 14) fx.bubble(g.position.x + m.position.x, m.position.y + 1, g.position.z + 3, R(0.05, 0.16), 2);
+        } else { // steps forward with every threat
+          play(a, a.busy > t ? 'call' : still, { fade: 0.25 }); const u = a.u, ds = -(a.z + mad * 1.1); m.position.set(u + env.cx(o.s + ds) - env.cx(o.s), ground(clamp(u, -14, 14), ds), -ds); m.rotation.set(0, a.yaw + S * 0.12 * mad * (low ? 0 : 1), 0);
+          if (mad > 0.6 && Math.random() < dt * 16) fx.dustAt(g.position.x + u * 0.5, m.position.y, g.position.z + 1.5, 2, 0.9, 2.4);
+        }
+      } else { // the blow, a tumble to its own side, then it picks itself up and is gone
+        const push = 1 - Math.exp(-6 * k), out = (air ? 13 : 5.5 + L * big * (low ? 0.6 : 0.3)) * push, back = (how === 'blow' ? 15 : how === 'throw' ? 5 : 8) * (1 - Math.exp(-3 * k)), hop = Math.max(0, (how === 'throw' ? 9 : 6) * k - 9 * k * k) * (low ? 0.6 : 1), up = air ? 1.1 : 0.8, run = Math.max(0, k - up), v = 9 * Math.min(1, run * 1.5), away = Math.atan2(S, -0.7), turn = smooth(up * 0.5, up + 0.7, k);
+        const x = a.u0 + S * (out + v * run * 0.82), z = a.z0 - back - v * run * 0.57, roll = -S * (air ? 1.5 : low ? 0.7 : 0.55) * Math.sin(Math.PI * clamp(k / up, 0, 1));
+        play(a, k < up ? 'call' : air ? (swim ? 'swim' : 'fly') : 'run', { fade: 0.15, rate: k < up ? 1.6 : 1.3 }); a.yaw = a.yaw0 + Math.atan2(Math.sin(away - a.yaw0), Math.cos(away - a.yaw0)) * turn; m.rotation.set(0, a.yaw, roll);
+        m.position.set(x, air ? a.y0 + (swim ? -1 : 1) * (3 * push + 5 * run * run) : ground(clamp(x, -24, 24), -z) + hop, z); open = k < up ? 1 : 0; m.visible = k < 6;
+        if (!air && k < 2.4 && (hop < 0.2 || k < 0.2) && Math.random() < dt * 40) fx.dustAt(g.position.x + x, m.position.y + 0.2, g.position.z + z, 3, 1.5, 4); else if (swim && k < 2 && Math.random() < dt * 50) fx.bubble(g.position.x + x, m.position.y, g.position.z + z, R(0.06, 0.2), 3);
+      }
+      a.d.update(dt, camera); g.updateMatrixWorld(true); if (k < 0 && s < 80) a.gaze(camera.position, a.yaw, low ? 0.35 : 0.8, dt, 0.5, 4, 1.1); if (s < 80) a.bite(open);
+    }
+  };
 }
 let ice = null; export const iceMat = () => (ice ??= surface.iceMaterial?.() ?? new THREE.MeshPhysicalMaterial({ color: '#9fd0ee', roughness: 0.18, clearcoat: 1 }));
 // Who lies in wait: the region's own hunter on foot, a giant of its kind of flyer in the air, the mosasaur in the sea.

@@ -23,6 +23,7 @@ def sculpt(S):
     with S.at(O, scale=K_):
         for i in range(8):                                                                  # half turns: a tube takes the nearest axis, so one long coil would cut the outer whorl along the inner one
             a, b = -3.6 * 2 * math.pi + i * .45 * 2 * math.pi, -3.6 * 2 * math.pi + (i + 1) * .45 * 2 * math.pi; S.tube('shell', rows(a - (.10 if i else 0), b, 12), 'shell', .004, up=(1, 0, 0), seg=19, cap=(.004, .003 if i < 7 else .02))
+        S.blob('hub', (0, 0, 0), (.014, .052, .052), 'shell', .006)                          # closes the pinhole in the middle of the coil
         n = int(RIBS * 1.25)
         for i in range(n):
             t = -(i + .5) / RIBS * 2 * math.pi; g = W ** (t / 2 / math.pi); long = i % 3 != 1
@@ -30,13 +31,14 @@ def sculpt(S):
         S.line('lip', [flank(-.02, u) for u in (0, .1, .25, .45, .65, .85, .97)], .016, .030, False)
         S.tube('hollow', rows(-.75, .10, 9, .885), None, .012, 'sub', up=(1, 0, 0), cap=(.05, .10))
     # soft body: mantle inside the aperture, head with eyes, arm crown, funnel
-    c = A0; S.tube('mantle', [(*(c - D * .34 + TOP * .02), .16, .18), (*(c - D * .12), .205, .235), (*(c + D * .06), .185, .20), (*(c + D * .19), .165, .165), (*(c + D * .28), .125, .125)], 'head', .03, up=TOP)
+    c = A0; S.tube('mantle', [(*(c - D * .34 + TOP * .02), .16, .18), (*(c - D * .12), .205, .235), (*(c + D * .06), .185, .20), (*(c + D * .19), .165, .165), (*(c + D * .235), .115, .115)], 'head', .03, up=TOP, cap=(.05, .02))
     S.blob('eye_mound', c + D * .115 + SIDE * .165 + TOP * .035, (.070, .092, .100), 'head', .05); S.blob('crown', c + D * .235, (.150, .145, .085), 'head', .05, pitch=-25)
     S.tube('collar', [(*(c - D * .05 + TOP * .19), .045), (*(c - D * .045 + TOP * .13 + SIDE * .14), .04), (*(c - D * .04 + SIDE * .195 - TOP * .02), .036), (*(c - D * .04 + SIDE * .13 - TOP * .17), .04)], 'head', .05)
     q = [c + D * .02 - TOP * .185, c + D * .13 - TOP * .225, c + D * .25 - TOP * .235, c + D * .33 - TOP * .225]; S.tube('funnel', [(*q[0], .075), (*q[1], .068), (*q[2], .052), (*q[3], .046)], 'funnel', .05); S.tube('bore', [(*q[2], .026), (*(q[3] + D * .05), .036)], None, .008, 'sub')
     for i in range(5):
         P = arm(i); r = np.array([.050, .044, .037, .028, .018, .007]) * (1.08 if i == 2 else 1); S.tube(f'arm{i}', [(*p, x) for p, x in zip(P, r)], f'arm{i}', .035)
     S.blob('buccal', c + D * .300, (.062, .062, .05), 'head', .03); S.horn([(*(c + D * .32 + TOP * .02), .030), (*(c + D * .365 + TOP * .012), .021), (*(c + D * .395 - TOP * .008), .002)], CLAW, 'head', seg=9, rings=5, once=True)
+    for a in np.linspace(.12, 3.02, 9): e = SIDE * math.sin(a) + TOP * math.cos(a); S.line('fold', [c + D * .345 + e * .030, c + D * .325 + e * .052, c + D * .285 + e * .085, c + D * .265 + e * .12], -.006, .012)      # puckered skin around the beak
     E = c + D * .125 + SIDE * .172 + TOP * .040; eyelids(S, E, .060, unit(SIDE * .92 + D * .30 + TOP * .10), brow=0, slit=.80, orbit=.55)
     for i in range(3): S.line('fold', [c + D * (.02 + .035 * i) + (SIDE * math.sin(a) + TOP * math.cos(a)) * .22 for a in np.linspace(.1, 2.2, 8)], -.0035, .014)
 
@@ -57,15 +59,15 @@ def paint(T):
     P = T.P; up = T.up; N = len(P); n, n2 = T.noise(2.2, 4), T.noise(9, 4, seed=2); fine = T.noise(42, 3, seed=6); sh = T.region('hips'); arms = T.region('arm*')
     d = skin(T, '#7c3f2c', '#b5734f', '#e0c3a0', scale=.010, amp=.35, wrinkle=.35, feature=0, crack=.05, mud_height=0, mouth_color='#8e4a48', claw=('#17110d', '#3a2a1c'), iris=('#c8a04a', '#6a4316'), pupil=.42, slit=.55, rough=.42); c = d['color']
     # soft skin: warm red-brown above, pale below, chromatophore dots, pale sucker rows on the inner side of the arms
-    f, _, i = T.cells(.014, 1., .8); dots = step(.45, .8, f) * (i > .35); f2, _, i2 = T.cells(.055, 1., 1.2); blot = step(.4, .9, f2 + .3 * n2) * (i2 > .5); s = up + .5 * n; soft = mix(mix(np.tile(rgb('#e3c9a6'), (N, 1)), rgb('#b8683f'), step(-.6, .15, s)), rgb('#7a3222'), step(.1, .9, s)) * (1 + .12 * n2)[:, None]
-    soft = mix(soft, rgb('#5a2016'), dots * .40 * step(-.7, .1, s)); soft = mix(soft, rgb('#e9d6b4'), blot * .28); soft = soft * (1 - .45 * np.clip(-T.c1, 0, 1) - .3 * np.clip(-T.c2, 0, 1))[:, None]
+    f, _, i = T.cells(.014, 1., .8); dots = step(.45, .8, f) * (i > .35); f2, _, i2 = T.cells(.055, 1., 1.2); blot = step(.4, .9, f2 + .3 * n2) * (i2 > .5); s = up + .5 * n; soft = mix(mix(np.tile(rgb('#e0ccb0'), (N, 1)), rgb('#b98766'), step(-.7, .3, s)), rgb('#8a5743'), step(.0, 1., s)) * (1 + .12 * n2)[:, None]
+    soft = mix(soft, rgb('#6b3a2b'), dots * .40 * step(-.7, .1, s)); soft = mix(soft, rgb('#e9d6b4'), blot * .28); soft = soft * (1 - .45 * np.clip(-T.c1, 0, 1) - .3 * np.clip(-T.c2, 0, 1))[:, None]
     ax = F32(A0 + D * .45); inn = -(T.N * unit(P - ax * (1, 1, 1) - np.outer((P - ax) @ F32(D), F32(D)) + 1e-6)).sum(1); inner = arms * step(.35, .8, inn); g1, _, _ = T.cells(.026, .35, .1); suck = inner * step(.45, .62, g1); soft = mix(soft, rgb('#ecd9bd'), inner * .7); soft = mix(soft, rgb('#8d4a38'), suck * step(.86, .96, g1) * .8)
     w = (T.mat == SKIN) * 1.; c[:] = mix(c, soft, w * .85); d['height'] += suck * .0030 - suck * step(.86, .98, g1) * .0024
     # shell in coil coordinates: t = coil angle, u = venter .. umbilicus
     q = (P - F32(O)) / K_; r = np.hypot(q[:, 1], q[:, 2]) + 1e-6; ph = np.arctan2(q[:, 1], q[:, 2]) - PHI; ph = np.where(ph > .12, ph - 2 * math.pi, ph); ro = RC + HR; k = np.maximum(np.floor(ph / 2 / math.pi - np.log(np.maximum(r * .985, 1e-4) / ro) / math.log(W)), 0); t = ph - 2 * math.pi * k; g = W ** (t / 2 / math.pi); u = np.clip((ro * g - r) / (2 * HR * g), 0, 1)
     v = t - bend(u); rib = .5 + .5 * np.cos(v * RIBS + math.pi); fresh = step(-6.8, -7.6, t); ribh = fresh * (rib ** 1.6) * .011 * g * K_ * step(1.0, .85, u)                       # older whorls: ribs in the height map only
     grow = fbm(np.c_[v * 60, u * 1.2, t * 0], 4); grow2 = fbm(np.c_[v * 220, u * 2, t * 0 + 7], 3); zig = fbm(np.c_[v * 2.4, u * 5, k * 3.1], 4)
-    flame = step(-.05, .35, np.sin(v * 13 + 3.2 * np.abs(((u * 3.1) % 1) - .5) + 2.2 * zig) + .35 * zig - .55 * u + .15); col = mix(np.array(rgb('#d3bd94')) * (1 + .10 * n + .10 * grow)[:, None], np.array(rgb('#7d4524')) * (1 + .22 * n2 + .16 * grow)[:, None], flame * .85); top = step(-.35, .55, up * .5 + q[:, 1] * .9 + .25 * n); col = col * mix(1.12, .74, top)[:, None]
+    flame = step(-.35, .60, np.sin(v * 13 + 3.2 * np.abs(((u * 3.1) % 1) - .5) + 2.2 * zig) + .35 * zig - .55 * u + .15); col = mix(np.array(rgb('#d0be9c')) * (1 + .10 * n + .10 * grow)[:, None], np.array(rgb('#8f6140')) * (1 + .15 * n2 + .12 * grow)[:, None], flame * .72); top = step(-.35, .55, up * .5 + q[:, 1] * .9 + .25 * n); col = col * mix(1.12, .74, top)[:, None]
     ribm = np.maximum(step(.032, .008, T.dist('rib') / np.maximum(g, .2)) * (1 - fresh), fresh * rib ** 2); col = mix(col, np.array(rgb('#e2d2ad')) * (1 + .1 * n2)[:, None], ribm * .34); col = col * (1 - .30 * step(.0, -.5, T.curv(.02)) - .50 * step(.80, .97, u) - .25 * np.clip(-grow2, 0, 1))[:, None]
     worn = step(.28, .55, T.noise(2.6, 5, seed=17) + .15 * ribm - .1); na = fbm(P * 5 + 3, 3); nac = np.stack([.80 + .10 * na, .74 + .06 * np.sin(na * 9 + u * 8), .70 + .12 * np.cos(na * 7 + v * 5)], 1); col = mix(col, nac, worn * .55)                                       # mother of pearl where the outer layer is rubbed off
     alg = step(.0, .5, T.noise(3.1, 5, seed=30) + .5 * top - .55 * ribm - .15); col = mix(col, np.array(rgb('#4d5230')) * (1 + .4 * fine)[:, None], alg * .42)

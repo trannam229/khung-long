@@ -202,8 +202,8 @@ export async function loadDinos(renderer, ids, onProgress = () => {}, { light = 
       update(dt, camera) {
         pending += dt; let step = 0;
         if (camera) {
-          v.setFromMatrixPosition(camera.matrixWorld); const e = object.matrixWorld.elements, dist = Math.max(1, Math.hypot(v.x - e[12], v.y - e[13], v.z - e[14]) - kind.sphere.radius * 0.5);
-          const size = kind.sphere.radius / dist / Math.tan((camera.fov ?? 60) * Math.PI / 360);
+          v.setFromMatrixPosition(camera.matrixWorld); const e = object.matrixWorld.elements, rad = kind.sphere.radius * Math.hypot(e[0], e[1], e[2]), dist = Math.max(1, Math.hypot(v.x - e[12], v.y - e[13], v.z - e[14]) - rad * 0.5);
+          const size = rad / dist / Math.tan((camera.fov ?? 60) * Math.PI / 360);
           const want = size > LOD1_AT * (lod ? LOD_HYST : 1) * 2 || !kind.mats[1]?.map ? 0 : 1;   // a bare LOD1 only throws shadows
           lod = want;
           step = size > 0.25 ? 0 : size > 0.08 ? 1 / 32 : 1 / 16;                          // far animals animate at 30 / 15 Hz

@@ -16,7 +16,7 @@ export const addNear = (r) => { r.near++; chain(r, 2); r.score += 25 * r.combo; 
 export const addSpecies = (r, id) => { if (r.species.includes(id)) return false; r.species.push(id); r.score += 200; return true; };
 // What does the rider good: food on the way, an animal caught, something rammed out of the way, a ring of wind. Half a heart in an adventure, coins when no heart is missing and in an endless ride.
 // Returns 'heart' or the number of coins.
-const COINS = { food: 5, ring: 3, ram: 5, eat: 10 };
+const COINS = { food: 5, ring: 3, ram: 5, drive: 8, eat: 10 };
 export function feed(r, kind) { r.fed++; if (r.lives < START_LIVES) { r.lives += 0.5; return 'heart'; } r.coins += COINS[kind]; return COINS[kind]; }
 export function addHit(r) { r.hits++; r.chain = 0; r.combo = 1; r.lives = Math.max(0, r.lives - 1); r.over = r.lives === 0; }
 export const endLeg = (r, id, length) => { r.route.push(id); r.distance += length; r.score += 250; };

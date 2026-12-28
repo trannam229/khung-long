@@ -105,7 +105,7 @@ export async function startGame(mods, { canvas, uiRoot, video, fatal }) {
     const ring = Array.from({ length: 64 }, () => ({})); let i = 0;
     // Metres by which a giant lowers its neck at s for the sake of the rider, rise: metres it is going up in a jump. Under an arch of rock it takes out the jump and a metre more, under the leaves of a forest most of the jump, under the sky nothing.
     const arches = leg._?.L?.arches ?? [], cover = (s, rise) => !giant || !biome.roof ? 0 : arches.length ? (rise + 1) * arches.reduce((m, a) => Math.max(m, clamp((a.th + 16 - Math.abs(a.s - s)) / 10, 0, 1)), 0) : rise * 0.75;
-    return { length: leg.length, sections: biome.sections, waterY: leg.waterY, solids: leg.solids ?? leg.layout?.solids ?? [], stages: leg.stages ?? leg._?.L?.stages ?? [], slides: leg.slides ?? leg._?.L?.slides ?? [], cruise: biome.cruise, swim: !!biome.swim, tall: giant ? Math.min(tall, (biome.roof ?? 99) - EYE) : tall, quick, giant, cover, meadow: leg.meadow ?? leg._?.L?.meadow, crosser: 'parasaurolophus', cx: (s) => leg.cx(s), groundY: (x, z) => leg.groundY(x, z), corridor: (s) => leg.corridor(clamp(s, 0, leg.length), ring[i = (i + 1) & 63]) };
+    return { length: leg.length, sections: biome.sections, waterY: leg.waterY, solids: leg.solids ?? leg.layout?.solids ?? [], stages: leg.stages ?? leg._?.L?.stages ?? [], slides: leg.slides ?? leg._?.L?.slides ?? [], cruise: biome.cruise, swim: !!biome.swim, tall: giant ? Math.min(tall, (biome.roof ?? 99) - EYE) : tall, quick, giant, cover, meadow: leg.meadow ?? leg._?.L?.meadow, crosser: 'triceratops', cx: (s) => leg.cx(s), groundY: (x, z) => leg.groundY(x, z), corridor: (s) => leg.corridor(clamp(s, 0, leg.length), ring[i = (i + 1) & 63]) };
   }
   async function populate(st, seed) {
     const biome = BIOMES[st.id], easy = mode === 'endless', root = new THREE.Group();
@@ -144,7 +144,7 @@ export async function startGame(mods, { canvas, uiRoot, video, fatal }) {
   function saddleUp(swoop) { const own = MOUNTS[stage.mount], m = player.mode === 'fly' && !own.go.includes('air') && zone(stage.id) === 'land' ? MOUNTS[AIR] : own; player.tall = m === own ? stage.env.tall : 0; if (skill.mount === m && rig.mount) return; skill.stop(); skill.set(m); const it = riders.get(m.pack); it.skin?.(save.wear[m === own ? stage.mount : AIR] ?? 'natural'); rig.seat(it, swoop, m); if (swoop) sound('screech', null, 0.8); }
   const HOOKS = { slow(secs, k) { slow = secs; pace = k; }, score(n) { if (run) run.score += n; }, fed };
   // Something good for the rider: half a heart or coins. One use of the skill heals once, however much it knocks over.
-  const DONE = { food: tr('Yummy!', 'Ngon quá!'), eat: tr('Caught it!', 'Ăn mồi!'), ram: tr('Smashed!', 'Húc đổ!'), ring: tr('Wind ring!', 'Vòng gió!') }; let healed = 0;
+  const DONE = { food: tr('Yummy!', 'Ngon quá!'), eat: tr('Caught it!', 'Ăn mồi!'), ram: tr('Smashed!', 'Húc đổ!'), drive: tr('Out of the way!', 'Dẹp đường!'), ring: tr('Wind ring!', 'Vòng gió!') }; let healed = 0;
   function fed(kind) {
     if (!run || run.over) return; if (skill.active && healed && run.lives < rules.START_LIVES) { run.coins += 3; ui.toast(DONE[kind] + tr(' +3 coins', ' +3 xu')); return; }
     const got = rules.feed(run, kind); if (skill.active && got === 'heart') healed = 1; ui.toast(DONE[kind] + (got === 'heart' ? tr(' +½ heart', ' +½ tim') : ` +${got} ${tr('coins', 'xu')}`)); sound(got === 'heart' ? 'ring' : 'coins', null, got === 'heart' ? 0.6 : 0.5); emit('game:fed', { kind, got });
@@ -236,7 +236,7 @@ export async function startGame(mods, { canvas, uiRoot, video, fatal }) {
     if (row) { aim.u = row.gap.u; aim.y = row.gap.y; aim.w = row.gap.w; aim.h = row.gap.h; aim.over = row.gap.over; aim.ds = row.s - p.s; }
     if (chosen) { aim.u = chosen.dir * env.corridor(p.s).half * 0.6; aim.y = null; aim.w = 1; aim.ds = 12; }
     saddleUp(true); if ((inp.skill || skill.active) && play && state !== 'transition' && !dying && ram(row, p)) { if (!row.o.told) { row.o.told = true; sound('roar_small', null, 0.6); skill.ram(p, rig, row.o); setPrompt(null); } }
-    else if (inp.skill && play && state !== 'transition' && !dying && skill.fire(p, fx, rig)) { healed = 0; emit('game:skill', { id: stage.id }); setPrompt(null); }
+    else if (inp.skill && play && state !== 'transition' && !dying && skill.fire(p, fx, rig)) { healed = 0; stage.herd.startle(p); emit('game:skill', { id: stage.id }); setPrompt(null); }
     if (play) skill.before(p, inp, dt); else p.rush = p.pull = 0;
     const assist = mode === 'endless' ? 1 : 0.7, n = dt > 0.02 ? 2 : 1;
     for (let i = 0; i < n; i++) { step(p, inp, env, dt / n, row || chosen ? aim : null, assist, onPlayer); inp.jump = inp.flap = false; }
@@ -244,7 +244,7 @@ export async function startGame(mods, { canvas, uiRoot, video, fatal }) {
 
     if (play && state !== 'transition') {
       const r = collide(p, plan.obstacles, dt);
-      if (r === 'ram') { skill.burst(p.hitBy, p, fx); rig.shake(0.7); rig.kick(2); p.squash = 0.6; }
+      if (r === 'ram') { skill.burst(p.hitBy, p, fx); stage.herd.startle(p); rig.shake(0.7); rig.kick(2); p.squash = 0.6; }
       else if (r === 'block') { rig.shake(0.5); rig.kick(2); sound('hit', null, 0.6); }
       else if (r === 'hit') {
         const soft = mode === 'endless', sign = row?.prompt ?? (row && row.gap.u < p.u ? 'left' : 'right');
@@ -259,7 +259,7 @@ export async function startGame(mods, { canvas, uiRoot, video, fatal }) {
       missed -= dt; hintT -= dt; hintIn -= dt; if (inp.glide) hintT = Math.min(hintT, 0.4);
       if (state === 'ride' && !due && missed <= 0 && hintT <= 0 && hintIn < 0 && hints < 2 && p.mode === 'fly' && p.air > 1.5 && tt > 4.6 && cardFor <= 0 && !stage.herd.passing && clock - tempted > 1 && !inp.glide) { hintT = 2.4; hintIn = 14; hints++; }
       let show = due; if (!due && state === 'ride') { if (missed > 0 && !run.over && cardFor <= 0 && !stage.herd.pass) { show = missedSign; note = NEXT_TIME[show]; } else if (hintT > 0) show = 'glide'; }
-      if (p.wall && show === 'skill') note = control === 'camera' ? tr('Path blocked: hands together to break through', 'Đường bị chặn: chụm hai tay để phá') : tr('Path blocked: press E to break through', 'Đường bị chặn: bấm E để phá');
+      if (p.wall && show === 'skill') note = control === 'camera' ? p.wall.beast ? tr('It blocks the path: hands together to drive it off', 'Nó chắn đường: chụm hai tay để đuổi đi') : tr('Path blocked: hands together to break through', 'Đường bị chặn: chụm hai tay để phá') : p.wall.beast ? tr('It blocks the path: press E to drive it off', 'Nó chắn đường: bấm E để đuổi đi') : tr('Path blocked: press E to break through', 'Đường bị chặn: bấm E để phá');
       if (rig.filmed > 0 && show !== 'flap' && state !== 'fork') show = note = null; // no signs over the picture while the mount clears the way by itself
       if (note !== shownNote) { shownNote = note; prompt = undefined; } setPrompt(show, note, due === 'jump' || due === 'duck' ? tt - 0.35 : 0);
     }

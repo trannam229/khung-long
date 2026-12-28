@@ -220,3 +220,17 @@ test('an endless ride cannot be lost and its forks never run dry', () => {
   const ls = memory(), save = loadSave(ls); mergeRun(save, r, ls); assert.deepEqual(save.routes, {}); assert.equal(save.runs, 1);
   save.biomes = { banyan: 1, volcano: 1 }; for (let i = 0; i < 50; i++) { const two = forkChoices([START], Math.random, save, 'endless'); assert.deepEqual([...two].sort(), ['banyan', 'volcano'], 'stays in the open regions'); } delete save.biomes.volcano; const two = forkChoices([START], Math.random, save, 'endless'); assert.ok(two[0] && two[1] && two[0] !== two[1]);
 });
+
+test('every animal of a region has its size, its name card and its model', async () => {
+  const { INFO, legSpecies } = await import('../src/game/herd.js'), { SPECIES } = await import('../src/biomes.js'), { existsSync } = await import('node:fs');
+  for (const [id, b] of Object.entries(BIOMES)) for (const a of legSpecies(b)) { assert.ok(INFO[a], `${id}: ${a} has no INFO`); assert.ok(SPECIES[a], `${id}: ${a} has no name card`); for (const f of [a, a + '.lod1']) assert.ok(existsSync(new URL(`../public/models/dino/${f}.glb`, import.meta.url)), `${id}: ${f}.glb is missing`); }
+});
+test('every second wall is alive where the region has guards, and a good jump clears the crocodile', () => {
+  for (const id in BIOMES) for (let seed = 1; seed <= 6; seed++) {
+    const b = BIOMES[id], env = realEnv(id, seed), walls = planLeg(id, b, seed, env).obstacles.filter((o) => o.kind === 'barrier'), alive = walls.filter((o) => o.beast);
+    if (b.block) assert.ok(alive.length >= 2 && alive.length < walls.length, `${id} ${seed}: ${alive.length} of ${walls.length}`); else assert.equal(alive.length, 0);
+    for (const o of alive) { assert.ok(Object.values(b.block).flat().includes(o.beast)); if (o.beast !== 'deinosuchus') continue;
+      const p = createPlayer(), dt = 1 / 60; place(p, env, o.s - 60); let res = null; for (let i = 0; i < 400 && p.s < o.s1 + 4 && !res; i++) { step(p, { steer: 0, lift: 0, jump: o.s0 - p.s < p.speed * 0.42 && p.grounded && p.s < o.s0, duck: false }, env, dt, null, 0); res = collide(p, [o], dt); }
+      assert.ok(res !== 'hit' && res !== 'block', `${id} ${seed}: the jump over it fails`); }
+  }
+});

@@ -46,7 +46,7 @@ def sculpt(S):
     for i in range(6): S.line('fold', [(.50, 1.85, -.30 + .045 * i), (.62, 1.45, -.34 + .045 * i), (.50, 1.12, -.36 + .045 * i)], -.006 * r.uniform(.4, 1.5), .030)
     for lod in (0, 1):
         for i, (z, h, w) in enumerate(PLATES): plate(S, z, h, w, 1 if i % 2 else -1, lod, r)
-    for i, (z, h, w) in enumerate(PLATES): S.blob('collar', (.035 + .10 * w / .37, top(z) - .02, z), (.035 + .02 * h, .05 * h + .02, w * .62), 'body', .05)
+    for i, (z, h, w) in enumerate(PLATES): S.blob('collar', (.035 + .10 * w / .37, top(z) - .02, z), (.030 + .02 * h, .05 * h + .008, w * .60), 'body', .07)
     for z, l, a in ((-4.12, .78, 30), (-4.58, .70, 42)):                                  # thagomizer: outwards, back, slightly up
         t = math.radians(a); y = float(np.interp(z, [b[2] for b in BODY], [b[1] for b in BODY])) + .02; o = V3(.05, y, z); d = unit(V3(math.cos(t), .30, -math.sin(t))); S.tube('spike_root', [(*(o), .060, .070), (*(o + d * .07), .060, .066), (*(o + d * .12), .050, .055)], 'body', .05)
         horn(S, [(*(o + d * .06), .056, .062), (*(o + d * l * .35), .044, .048), (*(o + d * l * .70 + (0, .018, -.015)), .026, .028), (*(o + d * l * .92 + (0, .045, -.03)), .010, .011), (*(o + d * l + (0, .06, -.04)), .002, .002)], HORN, bone_at(z), 10, 12, boost=1.2)
@@ -65,7 +65,7 @@ def head(S):
 
 def limbs(S):
     a, b, c, d = F
-    S.tube('uparm', [(.36, 1.34, 1.02, .15, .18, .21), (*a, .155, .18, .20), (.50, .96, .86, .130, .145, .155), (*b, .105, .115, .125)], 'arm', .13, up=UP, cap=(.15, .08)); S.muscle('deltoid', [(.46, 1.44, 1.08), (.58, 1.06, 1.00), (.54, .80, .84)], .12, 'arm', .08, flat=.65, tendon=.4); S.muscle('triceps', [(.46, 1.32, .72), (.57, 1.02, .62), (.55, .74, .62)], .125, 'arm', .08, flat=.65, tendon=.45)
+    S.tube('uparm', [(.36, 1.34, 1.02, .15, .18, .21), (*a, .155, .18, .20), (.50, .96, .86, .130, .145, .155), (*b, .105, .115, .125)], 'arm', .13, up=UP, cap=(.15, .08)); S.muscle('deltoid', [(.46, 1.44, 1.08), (.58, 1.06, 1.00), (.54, .80, .84)], .12, 'arm', .15, flat=.65, tendon=.4); S.muscle('triceps', [(.46, 1.32, .72), (.57, 1.02, .62), (.55, .74, .62)], .125, 'arm', .15, flat=.65, tendon=.45)
     S.blob('olecranon', (.55, .77, .64), (.05, .075, .05), 'arm', .05); S.tube('forearm', [(*b, .102, .108, .115), (.50, .52, .85, .092, .096, .102), (*c, .088, .088, .092)], 'arm', .06, up=UP); S.muscle('extensor', [(.57, .74, .84), (.53, .52, .95), (.47, .32, 1.04)], .06, 'arm', .05, flat=.8, tendon=.4)
     foot(S, 'arm', c, d, .125, .155, .12, [(-44, .9), (-12, 1.1), (18, 1.05), (48, .8)], .050, claw=.34)
     a, b, c, d = H
@@ -85,20 +85,20 @@ UV = quad_uv(6, 3, 3, F, H, head=1.9)
 
 def paint(T):
     z, y = T.P[:, 2], T.P[:, 1]; up = T.up; body = 1 - T.region('head', 'jaw'); n = T.noise(1.1, 4)
-    # moss-brown back with dark net and rows of cream spots, buff belly
-    net = step(.35, .75, T.noise(1.9, 4, ridged=True, seed=2)) * step(-.5, .2, up + .3 * n) * body * step(.6, 1.2, y); sd, _, si = T.cells(.24, 1., .8); spot = step(.68, 1.0, sd + .30 * T.noise(8, 4)) * (si > .35) * step(-.35, .1, up) * step(.98, .7, up) * body * step(1.1, 1.5, y)
-    d = skin(T, '#403c2d', '#6e6246', '#b8a37e', net * .60, '#26231b', scale=.022, wrinkle=1.2, feature=.7, mud='#4d3d2b', mud_height=.36, crack=.25, claw=('#1f1a16', '#574a3a'), iris=('#a07028', '#38200a'), pupil=.32, rough=.66, mouth_edge=.005); c = d['color']
-    c[:] = mix(c, rgb('#ab9465') * (1 + .4 * T.noise(12, 3))[:, None], spot * .55 * T.skin); gd, ge, gi = T.cells(.045, .8); gul = step(.45, .85, gd) * step(.3, .6, gi) * step(.05, -.45, up) * step(1.15, 1.5, z) * body; c[:] = mix(c, rgb('#a89673') * (1 + .3 * T.noise(30, 2))[:, None], gul * .6); d['height'] += .007 * gul * T.skin
+    # olive-brown back with soft broken saddles, faint cream spots on the flank, buff belly
+    net = step(-.12, .45, T.noise(.95, 4, seed=2, stretch=(1, .5, 1.7)) + .12 * T.noise(3, 4)) * step(-.35, .5, up + .4 * n) * body * step(.6, 1.2, y); sd, _, si = T.cells(.24, 1., .8); spot = step(.68, 1.0, sd + .30 * T.noise(8, 4)) * (si > .35) * step(-.35, .1, up) * step(.98, .7, up) * body * step(1.1, 1.5, y)
+    d = skin(T, '#574c37', '#856f4d', '#cab68e', net * .62, '#3b3223', scale=.022, wrinkle=.85, feature=.45, mud='#6b5741', mud_height=.32, crack=.2, grain=.35, claw=('#3a3128', '#94836a'), iris=('#b57d30', '#4a270c'), pupil=.32, rough=.66, mouth_edge=.005); c = d['color']
+    c[:] = mix(c, rgb('#c2ae80') * (1 + .2 * T.noise(12, 3))[:, None], spot * .30 * T.skin); gd, ge, gi = T.cells(.045, .8); gul = step(.45, .85, gd) * step(.3, .6, gi) * step(.05, -.45, up) * step(1.15, 1.5, z) * body; c[:] = mix(c, rgb('#a89673') * (1 + .3 * T.noise(30, 2))[:, None], gul * .6); d['height'] += .007 * gul * T.skin
     m = T.mat == MEMBRANE; u, v = T.aux[m, 0] * 2 - 1, T.aux[m, 1]; P = T.P[m]; w = fbm(P * 5, 3); e = np.maximum(np.abs(u) ** 3, step(.55, 1.02, v)); hgt = v * 1.0
     # vessels climb from the base and fork towards the rim
     fan = np.arctan2(u * .9, v + .35); wx, wy = fbm(P * 4 + 3, 3), fbm(P * 4 + 19, 3); g = lambda f, s, st: step(.62, .97, fbm(np.c_[fan * f + wx * 1.5, hgt * st + wy * 1.1, P[:, 2] * .3 + s], 2, .4, True)); ves = np.maximum.reduce([g(3.2, 1, 1.9) * step(1.0, .6, v), g(6.5, 5, 4.2) * step(.05, .3, v) * .75, g(13, 9, 9) * .4]); q = fbm(P * 7, 4); q2 = fbm(P * 45, 3)
-    pc = mix(np.tile(rgb('#74503c'), (m.sum(), 1)), rgb('#a8845c'), step(-.3, .45, w + .5 * v - .2)); pc = mix(pc, rgb('#3f3429'), step(.45, .0, v + .12 * w) * .75); bar = step(.1, .5, np.sin(v * 13 + w * 5 + 1.5) + .5 * q) * step(.98, .6, v); pc = mix(pc, rgb('#54382a'), bar * .5); pc = mix(pc, rgb('#42190f'), ves * .62); pc = mix(pc, rgb('#b9a582'), step(.55, .95, e + .25 * q) * .62); pc = mix(pc, rgb('#3a2c20'), step(.90, 1.0, e + .10 * q) * .5)
-    c[m] = np.clip(pc * (1 + .40 * q + .25 * q2)[:, None], 0, 1); d['rough'][m] = .50 + .15 * q + .12 * step(.5, 1, e); d['height'][m] = .0060 * ves + .0030 * q + .0022 * q2 + .002 * np.sin(e * 30) * step(.5, .8, e)
-    L = local(T, HEAD, PITCH, SCALE); h = np.clip((T.region('head') + T.region('jaw')) * T.skin, 0, 1) * (1 - T.mouth); beak = step(.255, .272, L[:, 2] + .006 * T.noise(30, 2) - .02 * step(-.10, -.16, L[:, 1])) * h; f = T.noise(14, 4, stretch=(4, 1, 4)); c[:] = mix(c, rgb('#2e2721') * (1 + .8 * f)[:, None], beak * .92); d['rough'] = mix(d['rough'], .40 + .2 * np.abs(f), beak); d['height'] = mix(d['height'], .0012 * f, beak)
-    chk = step(.0, -.045, L[:, 1]) * h * (1 - beak); c[:] = mix(c, rgb('#b79f74') * (1 + .4 * T.noise(16, 3))[:, None], chk * .5); r = np.linalg.norm((L - F32([.070, .024, .115])) / F32([.05, .032, .065]), axis=1) + .4 * T.noise(20, 3); c[:] = mix(c, c * .4, step(1.25, .5, r) * h * .85)
+    pc = mix(np.tile(rgb('#74503c'), (m.sum(), 1)), rgb('#a8845c'), step(-.3, .45, w + .5 * v - .2)); pc = mix(pc, rgb('#3f3429'), step(.45, .0, v + .12 * w) * .75); bar = step(.1, .5, np.sin(v * 13 + w * 5 + 1.5) + .5 * q) * step(.98, .6, v); pc = mix(pc, rgb('#54382a'), bar * .35); pc = mix(pc, rgb('#5a2a1c'), ves * .34); pc = mix(pc, rgb('#b9a582'), step(.55, .95, e + .25 * q) * .62); pc = mix(pc, rgb('#3a2c20'), step(.90, 1.0, e + .10 * q) * .5)
+    c[m] = np.clip(pc * (1 + .20 * q + .12 * q2)[:, None], 0, 1); d['rough'][m] = .50 + .15 * q + .12 * step(.5, 1, e); d['height'][m] = .0035 * ves + .0025 * q + .0014 * q2 + .002 * np.sin(e * 30) * step(.5, .8, e)
+    L = local(T, HEAD, PITCH, SCALE); h = np.clip((T.region('head') + T.region('jaw')) * T.skin, 0, 1) * (1 - T.mouth); beak = step(.255, .272, L[:, 2] + .006 * T.noise(30, 2) - .02 * step(-.10, -.16, L[:, 1])) * h; f = T.noise(14, 4, stretch=(4, 1, 4)); c[:] = mix(c, rgb('#51473a') * (1 + .5 * f)[:, None], beak * .92); d['rough'] = mix(d['rough'], .40 + .2 * np.abs(f), beak); d['height'] = mix(d['height'], .0012 * f, beak)
+    chk = step(.0, -.045, L[:, 1]) * h * (1 - beak); c[:] = mix(c, rgb('#b79f74') * (1 + .4 * T.noise(16, 3))[:, None], chk * .5); r = np.linalg.norm((L - F32([.070, .024, .115])) / F32([.05, .032, .065]), axis=1) + .4 * T.noise(20, 3); c[:] = mix(c, c * .55, step(1.25, .5, r) * h * .7)
     c[:] = mix(c, c * .10, step(.005, -.004, T.dist('nostril', False)) * T.skin); d['height'] *= (1 - .45 * h) * (step(-.006, .018, T.dist('almond', False)) * .999 + .001)
-    c[:] = np.clip(c, 0, 1) ** .84                                                  # lift the dark tones: the player mostly sees the animal against the sun
-    lipline(T, d, .010); lids(T, d, .024); keratin(T, d, T.mat == HORN, '#5b4d3b', '#c3ad85', blend=(.05, .7), rings=16); return d
+    c[m] = np.clip(c[m], 0, 1) ** .84
+    lipline(T, d, .010); lids(T, d, .024); keratin(T, d, T.mat == HORN, '#6a5b48', '#c9b48e', blend=(.05, .7), rings=16); return d
 def DETAIL_AT(V): L = (V - F32(HEAD)) @ F32(rot(PITCH)) / SCALE; return 1 - .92 * step(.235, .275, L[:, 2])
 
 def base(p): p.rot('jaw', -OPEN - 1.5)

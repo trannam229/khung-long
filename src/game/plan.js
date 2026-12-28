@@ -32,6 +32,7 @@ const DANGER_ACT = { hunter: 'steer', treefall: 'jump', geyser: 'steer', twister
 // In front of a wall of wood, stone or ice: hands together within this many seconds and the mount rams it. Nothing else opens one: who runs into it is thrown back and stands there until it is told to (physics.js).
 export const RAM = 2.6;
 export function ram(row, p) { if (row?.act !== 'ram' || (p.wall !== row.o && (row.s - p.s) / p.speed > RAM)) return false; return row.o.ready = true; }
+export const LOW = new Set(['deinosuchus']); // lies flat across the way: a good jump clears it as well
 const FLY_KINDS = { log_low: 'up', branch_high: 'down', rock_pillar: 'steer', vine: 'steer', arch: 'through', flock: 'steer', stalactite: 'down' };
 
 // easy: an endless ride, fewer rows, wide lanes and no hunters. Otherwise an adventure.
@@ -60,7 +61,7 @@ export function planLeg(biomeId, biome, seed, env, { easy = false } = {}) {
   // tight 0..1: how much of the time between two rows that is not needed is given away. more: seconds added to the gaps for passes, to try longer.
   function lay(spots, tight, more) {
   const r = rng(seed ^ 0x9e37), R = (a, b) => lerp(a, b, r()), rows = [], obstacles = [], coins = [], rings = [], updrafts = [], food = [];
-  let last = null, last2 = null, arches = 0, n = 0, g = { u: 0, y: null, w: 2, h: 1.5 };
+  let last = null, last2 = null, arches = 0, n = 0, beasts = 0, g = { u: 0, y: null, w: 2, h: 1.5 };
 
   let s = INTRO;
   while (s < end) {
@@ -85,7 +86,8 @@ export function planLeg(biomeId, biome, seed, env, { easy = false } = {}) {
     let kind = (pool.length ? pool : biome.obstacles.filter((k) => table[k]))[Math.floor(r() * (pool.length || 1))];
     if (env.giant && table[kind] === 'jump' && last && RUN_KINDS[last] === 'jump') kind = 'branch_low'; // no jumps for it: now and then the long neck has to go down instead
     let act = table[kind]; if (wall) [kind, act] = ['barrier', 'ram']; else if (danger?.length) { kind = danger[((k >> 2) + (k % 4 === 3)) % danger.length]; act = DANGER_ACT[kind]; }
-    const row = make(kind, act, s, g, env, R, r, mode, prog, easy);
+    const row = make(kind, act, s, g, env, R, r, mode, prog, easy), guards = wall && biome.block?.[mode];
+    if (guards && beasts++ % 2 === 0) { const o = row.o; o.beast = guards[(beasts >> 1) % guards.length]; if (LOW.has(o.beast)) { const b = o.boxes[0]; b.y1 = b.y0 + 2.4; o.s0 = b.s0 = s - 1.5; o.s1 = b.s1 = s + 1.5; } } // every second wall is alive: big animals that only the skill drives away
     rows.push(row); obstacles.push(row.o); g = row.gap; last2 = last; last = kind; if (kind === 'arch') arches++;
     const wave = !easy && rows.length > 6 && rows.length % 8 < 3; // three in quick succession
     const secs = wave ? (mode === 'run' ? 1.75 : 2.1) : lerp(3.2, 2, Math.pow(prog, 0.8)) * (easy ? 1.5 : 1.04) * R(0.92, 1.12), least = easy ? 3 : mode === 'run' ? 1.9 : 2.02;
