@@ -5,13 +5,13 @@ import { clamp, lerp } from './physics.js';
 
 // Land pads from small to large as world/garden.js builds them, then perches, then places in the lake.
 export const PADS = ['spinosaurus', 'parasaurolophus', 'triceratops', 'velociraptor', 'ankylosaurus', 'pachyrhinosaurus', 'nanuqsaurus', 'tyrannosaurus', 'brachiosaurus', 'pteranodon', 'tropeognathus', 'quetzalcoatlus', null, 'mosasaurus', 'elasmosaurus', 'ophthalmosaurus', 'archelon'];
-const TRIP = 1.5, ease = (k) => k * k * (3 - 2 * k), turn = (a, b, k) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * k;
+const TRIP = 1.5, TOUR = 3.4, ease = (k) => k * k * (3 - 2 * k), turn = (a, b, k) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * k;
 
 // Height of a sea animal's origin over the water: half its back is out. The long neck has its origin at the belly.
 const afloat = (id, d) => (id === 'elasmosaurus' ? -1.3 : 0.12 * (d.meta.height ?? 2));
 export function createGarden({ mods, renderer, scene, camera, world, save, warm, sound }) {
   const root = new THREE.Group(), homes = new Map(), loading = new Map(), calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  let leg = null, mid = 0, focus = null, view = 'menu', t = 0, trip = 1, here = null, from = null, to = null; root.visible = false; scene.add(root);
+  let leg = null, mid = 0, focus = null, view = 'menu', last = null, asked = 0, secs = TRIP, t = 0, trip = 1, here = null, from = null, to = null; root.visible = false; scene.add(root);
   const eye = new THREE.Vector3(), aim = new THREE.Vector3();
 
   // Brings an animal to its pad. Several calls for one animal share the same load.
@@ -24,16 +24,21 @@ export function createGarden({ mods, renderer, scene, camera, world, save, warm,
     return loading.get(id);
   }
   const dress = (id, skin = save.wear[id] ?? 'natural') => homes.get(id)?.d.skin(skin);
-  const sort = () => { for (const [id, h] of homes) h.g.visible = owned(save, id) || id === focus; };
+  const sort = () => { for (const [id, h] of homes) h.g.visible = owned(save, id) || id === focus || id === last; };
 
   // Where the camera stands for the present view. Low, wide or tall windows get other distances: on a phone held upright the animal is above the panel.
   function goal() {
     if (view === 'all' || !focus) return { ...leg.overview };
     const pad = leg.pads[PADS.indexOf(focus)], home = homes.get(focus), c = { ...leg.frame(pad, home?.h, home?.len) }, { ox, oz } = pad, upright = camera.aspect < 1; if (!home) return c;
-    let l = 9, r = -9, lo = 9, hi = -9; const far = Math.hypot(c.x - pad.x, c.z - pad.z), depth = (p) => (c.x - p.x) * ox + (c.z - p.z) * oz;
-    for (const p of home.corners) { const k = Math.max(1, depth(p)), h = ((p.x - c.x) * oz - (p.z - c.z) * ox) / k, v = (p.y - c.y) / k; l = Math.min(l, h); r = Math.max(r, h); lo = Math.min(lo, v); hi = Math.max(hi, v); }
-    const tan = clamp(Math.max((r - l) / camera.aspect / (upright ? 0.8 : 0.42), (hi - lo) / (upright ? 0.4 : 0.6)) / 2, 0.2, 0.8); // the animal fills the part of the picture that the page leaves free
-    const to = (at, ndc) => Math.tan(Math.atan(at) - Math.atan(ndc)), h = to((l + r) / 2, upright ? 0 : 0.4 * tan * camera.aspect), v = to((lo + hi) / 2, (upright ? 0.5 : -0.04) * tan); c.fov = Math.atan(tan) * 114.6; c.tx = c.x - ox * far + oz * h * far; c.tz = c.z - oz * far - ox * h * far; c.ty = c.y + v * far;
+    let l, r, lo, hi, far, need; const depth = (p) => (c.x - p.x) * ox + (c.z - p.z) * oz;
+    const measure = () => {
+      l = lo = 9; r = hi = -9; far = Math.hypot(c.x - pad.x, c.z - pad.z);
+      for (const p of home.corners) { const k = Math.max(1, depth(p)), h = ((p.x - c.x) * oz - (p.z - c.z) * ox) / k, v = (p.y - c.y) / k; l = Math.min(l, h); r = Math.max(r, h); lo = Math.min(lo, v); hi = Math.max(hi, v); }
+      need = Math.max((r - l) / camera.aspect / (upright ? 0.8 : 0.32), (hi - lo) / (upright ? 0.32 : 0.54)) / 2; // the animal fills the part of the picture that the page leaves free
+    };
+    measure(); if (need > 0.7) { const back = far * (need / 0.7 - 1); c.x += ox * back; c.z += oz * back; measure(); } // a long animal in a narrow window: step back instead of a fisheye
+    const tan = clamp(need, 0.2, 0.8);
+    const to = (at, ndc) => Math.tan(Math.atan(at) - Math.atan(ndc)), h = to((l + r) / 2, upright ? 0 : 0.45 * tan * camera.aspect), v = to((lo + hi) / 2, (upright ? 0.6 : 0.02) * tan); c.fov = Math.atan(tan) * 114.6; c.tx = c.x - ox * far + oz * h * far; c.tz = c.z - oz * far - ox * h * far; c.ty = c.y + v * far;
     return c;
   }
   const polar = (x, z) => [Math.atan2(z - mid, x), Math.hypot(x, z - mid)];
@@ -50,15 +55,17 @@ export function createGarden({ mods, renderer, scene, camera, world, save, warm,
     async fill() { for (const id in MOUNTS) if (owned(save, id)) { if (!root.visible) return; await bring(id).catch((e) => console.warn(e)); } },
     enter() { world.activate(leg); root.visible = true; here = null; travel(); },
     leave() { root.visible = false; },
+    // tour: the menu shows one animal after the other; the camera waits until the next one has loaded and then goes slowly.
     // mount: whom to look at. skin: a coat to try on; without it the one it wears. where: 'menu' | 'garden' | 'all' (the whole valley).
-    async look({ mount = focus, skin, where = 'garden' }) {
-      const other = mount !== focus; if (other) dress(focus); const moved = other || where !== view; focus = mount; view = where; dress(mount, skin); sort(); if (moved && root.visible) travel();
+    async look({ mount = focus, skin, where = 'garden', tour = false }) {
+      const me = ++asked; if (tour && root.visible) { await bring(mount); if (me !== asked) return; }
+      const other = mount !== focus; if (other) dress(focus); const moved = other || where !== view; if (other) last = focus; secs = tour ? TOUR : TRIP; focus = mount; view = where; dress(mount, skin); sort(); if (moved && root.visible) travel();
       await bring(mount); if (focus !== mount) return; if (skin) dress(mount, skin); if (root.visible) { const g = goal(); if (trip < 1) to = g; else here = g; }
-      if (other && where === 'garden') { const h = homes.get(mount); if (h.d.actions.call) h.d.play('call'); sound(MOUNTS[mount].voice, h.d.object, 0.5); }
+      if (other && (tour || where === 'garden')) { const h = homes.get(mount); if (h.d.actions.call) h.d.play('call'); if (!tour) sound(MOUNTS[mount].voice, h.d.object, 0.5); }
     },
     refresh() { sort(); if (here) { to = goal(); if (trip === 1) here = to; } },
     update(dt) {
-      t += dt; if (trip < 1) { trip = Math.min(1, trip + dt / TRIP); here = trip < 1 ? blend(from, to, ease(trip)) : to; }
+      t += dt; if (trip < 1) { trip = Math.min(1, trip + dt / secs); if (trip === 1 && last) { last = null; sort(); } here = trip < 1 ? blend(from, to, ease(trip)) : to; }
       const c = here, sway = calm ? 0 : Math.sin(t * 0.23) * 0.045 * (view === 'all' ? 0.5 : 1), dx = c.x - c.tx, dz = c.z - c.tz, s = Math.sin(sway), k = Math.cos(sway);
       eye.set(c.tx + dx * k - dz * s, c.y + (calm ? 0 : Math.sin(t * 0.31) * 0.06), c.tz + dx * s + dz * k); aim.set(c.tx, c.ty, c.tz);
       camera.position.copy(eye); camera.up.set(0, 1, 0); camera.lookAt(aim); if (Math.abs(camera.fov - c.fov) > 0.01) { camera.fov = c.fov; camera.updateProjectionMatrix(); } camera.updateMatrixWorld();

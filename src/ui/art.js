@@ -34,6 +34,7 @@ export const ICON = {
   keys: ic('<path fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" d="M9 3h6v6H9zM2 12h6v6H2zM9 12h6v6H9zM16 12h6v6h-6z"/>'),
   sound: ic('<path fill="currentColor" d="M3 9h4l5-4.5v15L7 15H3z"/><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M15.5 9a4.5 4.5 0 0 1 0 6M18 6a8.5 8.5 0 0 1 0 12"/>'),
   pause: ic('<path fill="currentColor" d="M6 4h4v16H6zM14 4h4v16h-4z"/>'),
+  trail: ic('<g fill="currentColor"><path id="toes" d="M9 30c-1.500 0-2.500-1-2.300-2.300.1-.9-.4-1.400-1.100-2-1.400-1.200-2.200-3.100-2.600-4.900 1 .6 2.200 1.800 3.100 3 .3.500 1 .5 1.100-.1.200-1.800.8-4.100 1.800-5.900 1 1.800 1.600 4.100 1.800 5.900.1.600.8.600 1.100.1.900-1.200 2.100-2.400 3.100-3-.4 1.800-1.200 3.700-2.600 4.900-.7.600-1.200 1.100-1.100 2C11.500 29 10.500 30 9 30Z"/><use href="#toes" x="13" y="-9"/><use href="#toes" x="5" y="-17"/></g>', 32),
   arrow: ic('<path fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" d="M20 12H4M11 4.5 3.5 12l7.5 7.5"/>'),
   check: ic('<path fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" d="m4 13 5 5L20 6"/>'),
 };
@@ -58,4 +59,6 @@ export const POSTER = {
 const pics = import.meta.glob('./stills/**/*.webp', { eager: true, query: '?url', import: 'default' });
 export const biomePic = (id) => (pics[`./stills/${id}.webp`] ? `<img src="${pics[`./stills/${id}.webp`]}" alt="" decoding="async">` : POSTER[id]);
 export const speciesPic = (id) => pics[`./stills/species/${id}.webp`];
+// A painting on the rock: the outline of the animal's picture, filled with ochre by ui.css.
+export const paint = (id) => `<i class="paint" style="--pic:url(${speciesPic(id)})"></i>`;
 export const mountPic = (id) => (speciesPic(id) ? `<img src="${speciesPic(id)}" alt="" decoding="async">` : ICON.ptero);

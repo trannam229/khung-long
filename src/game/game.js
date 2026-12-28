@@ -73,7 +73,7 @@ export async function startGame(mods, { canvas, uiRoot, video, fatal }) {
 
   // The menu opens at once over a still picture of the garden; the 3D garden loads behind it. `up` = it stands.
   let garden = null, up = auto, view = null, wish = null; // view: what the page wants to see. wish: a start pressed too early, it follows as soon as it can
-  on('ui:look', (o) => { view = o; if (up) garden?.look(o).catch((e) => { console.warn(e); ui.toast(tr('This animal could not be loaded. Check your connection.', 'Không tải được con này. Hãy kiểm tra mạng.')); }); });
+  on('ui:look', (o) => { view = o; if (up) garden?.look(o).then(() => emit('game:look', o), (e) => { console.warn(e); if (o.tour) emit('game:look', {}); else ui.toast(tr('This animal could not be loaded. Check your connection.', 'Không tải được con này. Hãy kiểm tra mạng.')); }); });
   on('ui:buy', ({ mount, skin }) => { const ok = rules.buy(save, skin ? mount + '/' + skin : mount, skin ? SKINS[skin].price : MOUNTS[mount].price, storage); if (ok && skin) rules.wear(save, mount, skin, storage); if (ok) garden?.refresh(); sound(ok ? 'coins' : 'hit_soft'); });
   on('ui:wear', ({ mount, skin }) => rules.wear(save, mount, skin, storage));
   on('ui:start', (o) => { if (up) return start(o); wish = o; shown = -1; progress('world', 0); });
@@ -412,7 +412,7 @@ export async function startGame(mods, { canvas, uiRoot, video, fatal }) {
     await begin(startId, +(q.get('s') ?? (m === 'fly' && b.sections[0].mode === 'run' ? b.sections[0].to + 60 : 0)));
   } else {
     progress('dinos', 0, tr('Opening the mount garden', 'Mở cổng vườn thú cưỡi')); await garden.load(7, (v) => progress('leg', v)); for (let v; v !== view;) await garden.look(v = view); progress('dinos', 1); // the page may ask for another animal meanwhile
-    home(); fade = 0; up = true; state = 'menu'; if (wish) start(wish); // fade: the picture under the canvas already shows the garden
+    home(); fade = 0; up = true; state = 'menu'; emit('game:look', view); if (wish) start(wish); // fade: the picture under the canvas already shows the garden
     audio.preload(); world.loadSkies().catch((e) => console.warn(e));
   }
   last = performance.now(); requestAnimationFrame(frame);

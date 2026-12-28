@@ -4,7 +4,7 @@ import { BIOMES, SPECIES, START } from '../biomes.js';
 import { MOUNTS, unlocked, owned, mountsFor, mountIn } from '../mounts.js';
 import { SKINS } from '../skins.js';
 import { emit, on } from '../bus.js';
-import { PICTO, ICON, biomePic, speciesPic, mountPic } from './art.js';
+import { PICTO, ICON, biomePic, speciesPic, mountPic, paint } from './art.js';
 import { drawCamera } from './skeleton.js';
 import { contours } from './contours.js';
 import { tr, LOCALE, switchLang } from '../lang.js';
@@ -46,15 +46,16 @@ export function createUI(root) {
   root.innerHTML = `
   <section class="scr load" data-s="loading" hidden><div class="load-in"><p class="load-t" id="load-l"></p><progress max="1" value="0" aria-labelledby="load-l"></progress></div></section>
 
-  <section class="scr menu" data-s="menu" hidden>
-    <div class="menu-in"><h1>${tr('Dino <br>Rider', 'Cưỡi <br>Khủng Long')}</h1>
+  <section class="scr menu camp" data-s="menu" hidden>
+    <div class="menu-in"><div class="mural">${paint('brachiosaurus')}${paint('brachiosaurus')}${paint('parasaurolophus')}</div><h1>${tr('Dino <br>Rider', 'Cưỡi <br>Khủng Long')}</h1>
       <nav aria-label="${tr('Main menu', 'Menu chính')}"><ul class="list" role="list">
-        <li class="main"><button type="button" data-mode="explore" data-first><b>${MODE.explore[0]}</b><span>${MODE.explore[1]}</span></button></li>
-        <li class="main"><button type="button" data-mode="endless"><b>${MODE.endless[0]}</b><span>${MODE.endless[1]}</span></button></li>
-        <li><button type="button" data-go="garden"><b>${tr('Mount garden', 'Vườn thú cưỡi')}</b><span data-f="rides"></span></button></li>
-        <li><button type="button" data-go="map"><b>${tr('Map', 'Bản đồ')}</b><span data-f="lands"></span></button></li>
-        <li><button type="button" data-go="album"><b>${tr('Collection', 'Bộ sưu tập')}</b><span data-f="kinds"></span></button></li>
+        <li class="main"><button type="button" class="slab ochre" data-mode="explore" data-first>${paint('tyrannosaurus')}<b>${MODE.explore[0]}</b><span>${MODE.explore[1]}</span></button></li>
+        <li class="main"><button type="button" class="slab" data-mode="endless">${paint('pteranodon')}<b>${MODE.endless[0]}</b><span>${MODE.endless[1]}</span></button></li>
+        <li><button type="button" class="slab" data-go="garden">${paint('triceratops')}<b>${tr('Mount garden', 'Vườn thú cưỡi')}</b><span data-f="rides"></span></button></li>
+        <li><button type="button" class="slab" data-go="map">${ICON.trail}<b>${tr('Map', 'Bản đồ')}</b><span data-f="lands"></span></button></li>
+        <li><button type="button" class="slab" data-go="album">${paint('parapuzosia')}<b>${tr('Collection', 'Bộ sưu tập')}</b><span data-f="kinds"></span></button></li>
       </ul></nav></div>
+    <button type="button" class="star slab"><span class="vh">${tr('See in the garden:', 'Xem trong vườn:')}</span><b></b><i lang="la"></i></button>
   </section>
 
   <section class="scr menu setup" data-s="setup" hidden>
@@ -127,7 +128,7 @@ export function createUI(root) {
 
   const $ = (s) => root.querySelector(s), F = Object.fromEntries([...root.querySelectorAll('[data-f]')].map((e) => [e.dataset.f, e]));
   const screens = Object.fromEntries([...root.querySelectorAll('.scr')].map((e) => [e.dataset.s, e])), form = $('#menu-f'), dlg = $('dialog'), cam = $('.cam'), g = cam.getContext('2d');
-  const el = { line: $('.line'), me: $('.me'), done: $('.done'), lives: $('.lives'), eggs: [...root.querySelectorAll('.lives .ic')], score: $('.score'), alt: $('.alt'), altBar: $('.alt i'), amber: $('.amber'), species: $('.species'), away: $('.away'), prompt: $('.prompt'), forks: $('.forks'), fk: [...root.querySelectorAll('.fk')], toast: $('.toast'), count: $('.count'), pauNote: $('.pau-n'), near: $('.near'), top: $('.top'), all: $('[data-all]'), lang: $('[data-lang]'), buy: $('[data-buy]'), rideIt: $('[data-ride]'), load: $('.load progress'), loadText: $('.load-t'), lessons: $('.lessons'), skip: $('[data-act=skip]'), skill: $('.skill'), ring: $('.skill progress') };
+  const el = { line: $('.line'), me: $('.me'), done: $('.done'), lives: $('.lives'), eggs: [...root.querySelectorAll('.lives .ic')], score: $('.score'), alt: $('.alt'), altBar: $('.alt i'), amber: $('.amber'), species: $('.species'), away: $('.away'), prompt: $('.prompt'), forks: $('.forks'), fk: [...root.querySelectorAll('.fk')], toast: $('.toast'), count: $('.count'), pauNote: $('.pau-n'), near: $('.near'), top: $('.top'), star: $('.star'), all: $('[data-all]'), lang: $('[data-lang]'), buy: $('[data-buy]'), rideIt: $('[data-ride]'), load: $('.load progress'), loadText: $('.load-t'), lessons: $('.lessons'), skip: $('[data-act=skip]'), skill: $('.skill'), ring: $('.skill progress') };
   const text = (e, v) => { if (e.textContent !== v) e.textContent = v; };
   const sound = (name) => emit('ui:sound', { name });
   let store = null; try { store = localStorage; store.getItem('x'); } catch { store = null; }
@@ -186,8 +187,15 @@ export function createUI(root) {
   // ---------- garden: look at the animals, buy them and their coats ----------
   let seen = null, coat = 'natural', whole = false;
   const wears = (m) => save.wear?.[m] ?? 'natural', has = (m, s) => s === 'natural' || !!save.skins?.[`${m}/${s}`], fits = (m) => LANDS.filter((b) => unlocked(save, b) && mountsFor(b).includes(m));
+  // Behind the menu the animals take turns, in a new order on every visit. Not the pterosaurs: on the ground, with folded wings, they are no beauties.
+  let star = null, queue = [], turn = 0;
+  function nextStar() { if (!queue.length) { queue = RIDES.filter((m) => !MOUNTS[m].go.includes('air')).map((m) => [Math.random(), m]).sort((a, b) => a[0] - b[0]).map((x) => x[1]); if (queue[0] === star) queue.push(queue.shift()); } return queue.shift(); }
+  const rotate = () => { clearTimeout(turn); if (!calm.matches) turn = setTimeout(() => { if (screen !== 'menu') return; if (document.hidden) { rotate(); return; } star = nextStar(); look(); }, 9000); };
+  on('game:look', ({ mount }) => { // it has loaded and the camera is on its way
+    if (screen !== 'menu') return; if (mount === star) { const [name, latin] = el.star.querySelectorAll('b, i'); text(name, MOUNTS[star].name); text(latin, MOUNTS[star].latin); el.star.dataset.see = star; el.star.classList.add('on'); } rotate();
+  });
   // The camera in the 3D garden follows what is chosen on the page.
-  function look() { const m = screen === 'garden' ? seen : riding(); emit('ui:look', { mount: m, skin: screen === 'garden' ? coat : wears(m), where: screen !== 'garden' ? 'menu' : whole ? 'all' : 'garden' }); }
+  function look() { const tour = screen === 'menu', m = tour ? (star ??= nextStar()) : screen === 'garden' ? seen : riding(); el.star.classList.remove('on'); emit('ui:look', { mount: m, tour, skin: screen === 'garden' ? coat : wears(m), where: screen !== 'garden' ? 'menu' : whole ? 'all' : 'garden' }); }
   const dot = (s) => (s === 'natural' ? '' : ` style="--a:${SKINS[s].a};--b:${SKINS[s].b};--c:${SKINS[s].c}"`);
   function fillShop(m, s = wears(m)) {
     const r = MOUNTS[m], mine = owned(save, m), short = (n) => n - (save.coins ?? 0), fresh = m !== seen; seen = m; coat = s;
