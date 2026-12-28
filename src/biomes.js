@@ -3,6 +3,7 @@ import { VI, tr } from './lang.js';
 // mode 'run' = mount gallops on the ground, 'fly' = airborne. A fly section after a run section starts at a cliff/ramp.
 // cruise: resting flight height as a share of the corridor.
 // cast: who stands on the leg's stages, by stage size: [species, count, act]. T* = tables of rock in the air, W = open water. Acts are played in game/herd.js.
+// roof: metres over the ground that the eyes of a rider may reach under leaves and arches of rock. Only the Brachiosaurus comes near it and carries its neck lower there.
 // packs: [species, count] groups that gallop beside the player in turn; air: number of pteranodons that fly along, rest: seconds one stays away; chase: who hunts the player (plan.js BEATS); far: [species, count] in the distance.
 export const START = 'jungle_river';
 export const LEGS = 4; // regions in one ride; each fork offers two random ones the ride has not been to
@@ -16,7 +17,7 @@ export const BIOMES = {
     packs: [], far: [['brachiosaurus', 2]],
   },
   banyan: {
-    name: 'Rừng Đa Cổ Thụ', sub: 'Banyan Forest', length: 2400, sky: 'kloofendal_28d_misty_puresky',
+    name: 'Rừng Đa Cổ Thụ', sub: 'Banyan Forest', length: 2400, roof: 10, sky: 'kloofendal_28d_misty_puresky',
     sections: [{ to: 1840, mode: 'run' }, { to: 2400, mode: 'fly' }],
     obstacles: ['log', 'root', 'branch_low', 'rock', 'stump', 'vine', 'log_low', 'branch_high'],
     cruise: 0.3, air: 4, rest: 3,
@@ -32,7 +33,7 @@ export const BIOMES = {
     packs: [], far: [['brachiosaurus', 2]],
   },
   red_canyon: {
-    name: 'Hẻm Núi Đỏ', sub: 'Red Canyon', length: 2600, sky: 'kloofendal_48d_partly_cloudy_puresky',
+    name: 'Hẻm Núi Đỏ', sub: 'Red Canyon', length: 2600, roof: 13.2, sky: 'kloofendal_48d_partly_cloudy_puresky',
     sections: [{ to: 1560, mode: 'run' }, { to: 2600, mode: 'fly' }],
     obstacles: ['log', 'rock', 'branch_low', 'rockfall', 'arch', 'rock_pillar'],
     cruise: 0.25, air: 5, rest: 2.5,

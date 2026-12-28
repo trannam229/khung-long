@@ -239,13 +239,13 @@ export async function buildObstacles(plan, env, biomeId, { flora, dinos, root, s
         m.scale.set(k, Math.min(k * 1.6, Math.max(k, it.r * (o.kind === 'stump' ? 1.35 : 1.5) / sz.y)), k); m.rotation.y = r() * 6.3; at(m, it.u, it.y - 0.15 * it.r, it.ds);
         if (green) tops.push(['fern', it.u + R(-1, 1), null, it.ds - it.r, R(0.5, 0.9)]);
       } break;
-      case 'vine': for (const it of o.items) {
-        const y0 = it.y0 ?? it.y + 0.6, y1 = it.y1 ?? it.y + 8.5, n = 9;
+      case 'vine': const limb = env.giant ? 13.5 : 8.5; /* well over the head of the rider */ for (const it of o.items) {
+        const y0 = it.y0 ?? it.y + 0.6, y1 = it.y1 ?? it.y + limb, n = 9;
         for (let i = 0; i < n; i++) { if (biomeId === 'deep_sea') { const k = prop(flora, 'kelp'), u = it.u + R(-0.9, 0.9) * it.r, z = it.ds + R(-0.8, 0.8), foot = ground(u, z) - 0.3, h = (y1 - foot) * R(0.8, 1.05), w = Math.min(1.6, h / k.userData.size.y); k.scale.set(w, h / k.userData.size.y, w); k.rotation.y = r() * 6.3; at(k, u, foot, z); continue; } // a forest of kelp that grows from the floor
           const v = prop(flora, 'vine'), len = (y1 - y0) * (i < 3 ? R(0.92, 1.05) : R(0.45, 0.95)), w = R(0.4, 0.75) * it.r / Math.max(0.35, Math.max(v.userData.size.x, v.userData.size.z) / 2) * 0.8; v.scale.set(w, len / v.userData.size.y, w); v.rotation.y = r() * 6.3; at(v, it.u + R(-0.8, 0.8) * it.r, y1 - len, it.ds + R(-0.5, 0.5)); }
       }
         if (o.items.length && biomeId !== 'deep_sea') { // the limb the curtain hangs from
-          const top = o.items[0].y1 ?? gy + 8.5, half = env.corridor(o.s).half + 5, dir = r() < 0.5 ? -1 : 1, base = ground(-dir * half, 0) - 1, pts = [V(-dir * half, base, 0), V(-dir * (half - 0.8), lerp(base, top, 0.6), 0.3), V(-dir * (half - 4), top - 0.3, 0)]; for (let k = 1; k <= 4; k++) pts.push(V(dir * lerp(4 - half, half + 4, k / 4), top + R(-0.2, 0.5) + k * 0.25, R(-0.4, 0.4)));
+          const top = o.items[0].y1 ?? gy + limb, half = env.corridor(o.s).half + 5, dir = r() < 0.5 ? -1 : 1, base = ground(-dir * half, 0) - 1, pts = [V(-dir * half, base, 0), V(-dir * (half - 0.8), lerp(base, top, 0.6), 0.3), V(-dir * (half - 4), top - 0.3, 0)]; for (let k = 1; k <= 4; k++) pts.push(V(dir * lerp(4 - half, half + 4, k / 4), top + R(-0.2, 0.5) + k * 0.25, R(-0.4, 0.4)));
           const parts = [limbGeometry(pts, 0.95, 0.3, o.seed, 72, 14)], curve = new THREE.CatmullRomCurve3(pts); // the limb carries side branches and leaves, and both ends vanish in crowns
           for (let i = 0; i < 11; i++) {
             const p = curve.getPoint(lerp(0.3, 0.98, (i + r() * 0.7) / 11)), q = p.clone().add(V(dir * R(0.5, 2.6), R(-0.2, 2.2), (i % 2 ? 1 : -1) * R(0.8, 2.6))); parts.push(limbGeometry([p, p.clone().lerp(q, 0.45).add(V(0, 0.35, 0)), q], 0.24, 0.05, o.seed + i, 12, 8));

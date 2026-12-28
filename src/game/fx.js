@@ -140,7 +140,7 @@ export function createPickups(plan, env, root, layer = 0) {
       windTime.value = t;
       while (from > 0 && plan.coins[from - 1].s > p.s - 6) from--; while (from < n && plan.coins[from].s < p.s - 6) from++;
       let shown = 0;
-      const px = env.cx(p.s) + p.u, py = p.y + (p.mode === 'fly' ? 0.2 : 1.5), reach = p.mode === 'fly' ? 2.7 : 2;
+      const px = env.cx(p.s) + p.u, py = p.y + (p.mode === 'fly' ? 0.2 : 1.5 + (env.giant ? p.tall : 0)), reach = p.mode === 'fly' ? 2.7 : 2;
       for (let i = from; i < n && plan.coins[i].s < p.s + 130; i++) {
         const a = plan.coins[i];
         if (a.got) { a.got += dt * 4.5; if (a.got >= 1) continue; }

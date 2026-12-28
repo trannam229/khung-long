@@ -111,7 +111,7 @@ function make(kind, act, s, prev, env, R, r, mode, prog, easy) {
 
   const side = prev.u >= 0 ? 1 : -1;
   if (act === 'ram') { // a wall across the whole way: only the mount's strength opens it
-    const top = fly ? c.maxY + 3 : gy + 5.5 + (env.tall ?? 0) * 0.8; box(-c.half - 2, c.half + 2, (fly ? c.minY - 6 : gy - 1), top, s - 0.7, s + 0.7);
+    const top = fly ? c.maxY + 3 : gy + 5.5 + (env.tall ?? 0) * (env.giant ? 0.4 : 0.8); /* a giant is stopped at the chest, and its rider looks over it */ box(-c.half - 2, c.half + 2, (fly ? c.minY - 6 : gy - 1), top, s - 0.7, s + 0.7);
     o.items.push({ u: 0, w: 2 * c.half + 6, y: fly ? c.minY - 3 : gy, top }); gap.u = prev.u * 0.6; gap.w = H; gap.h = 30; if (fly) gap.y = mid; prompt = 'skill';
   } else if (kind === 'hunter') { // stands or shoots out beside the way and snaps at whoever passes on its side
     const in0 = fly ? 0.8 : -0.4; gap.u = -side * Math.min(H - 1.2, fly ? 7 : 3.4); gap.w = fly ? 2.6 : 1.3; if (fly) { gap.y = mid; gap.h = 4; }
@@ -216,8 +216,8 @@ function brachioGate(env, s, side) {
 }
 
 function pickups(rows, env, coins, rings, updrafts, food, r, R, flyFrom, end) {
-  let a = { s: 40, gap: { u: 0, y: null } }, flyN = 0, k = 0;
-  for (const q of env.slides ?? []) for (let s = q.s0 + 4; s < q.s1 - 22; s += 4.2) { const u = Math.sin((s - q.s0) * 0.055) * (env.corridor(s).half - 1.8); coins.push({ s, u, y: env.groundY(env.cx(s) + u, -s) + 1.4 }); }
+  let a = { s: 40, gap: { u: 0, y: null } }, flyN = 0, k = 0; const up = env.giant ? env.tall : 0; // the head of a giant picks things up where it is
+  for (const q of env.slides ?? []) for (let s = q.s0 + 4; s < q.s1 - 22; s += 4.2) { const u = Math.sin((s - q.s0) * 0.055) * (env.corridor(s).half - 1.8); coins.push({ s, u, y: env.groundY(env.cx(s) + u, -s) + 1.4 + up }); }
   const yAt = (s, gap) => { const c = env.corridor(s); return gap.y ?? lerp(c.minY + 1.6, c.maxY - 2, env.cruise ?? 0.4); };
   for (const b of [...rows, { s: end + 60, gap: { u: 0, y: null } }]) {
     const from = a.s + 14, to = b.s - (b.gap.jump ? 9 : 5), span = to - from;
@@ -226,7 +226,7 @@ function pickups(rows, env, coins, rings, updrafts, food, r, R, flyFrom, end) {
       const fly = sectionAt(env.sections, start).mode === 'fly';
       const special = fly && ++flyN % 3 === 0;
       if (!special && k++ % 3 === 1) { // something to eat, a little beside the straight line
-        const s = from + span * 0.5, c = env.corridor(s), up = sectionAt(env.sections, s).mode === 'fly', u = clamp(lerp(a.gap.u, b.gap.u, 0.5) + R(-2, 2), 2 - c.half, c.half - 2); if (up === fly && !(s > flyFrom - 12 && s < flyFrom + FLY_FAR - 15)) food.push({ s, u, kind: food.length % 2 ? 'fruit' : 'meat', y: fly ? clamp(lerp(yAt(s, a.gap), yAt(s, b.gap), 0.5), c.minY + 1.5, c.maxY - 1.5) : env.groundY(env.cx(s) + u, -s) + 1.6 });
+        const s = from + span * 0.5, c = env.corridor(s), air = sectionAt(env.sections, s).mode === 'fly', u = clamp(lerp(a.gap.u, b.gap.u, 0.5) + R(-2, 2), 2 - c.half, c.half - 2); if (air === fly && !(s > flyFrom - 12 && s < flyFrom + FLY_FAR - 15)) food.push({ s, u, kind: food.length % 2 ? 'fruit' : 'meat', y: fly ? clamp(lerp(yAt(s, a.gap), yAt(s, b.gap), 0.5), c.minY + 1.5, c.maxY - 1.5) : env.groundY(env.cx(s) + u, -s) + 1.6 + up });
       }
       if (special && flyN % 6 === 0 && span > 40) { // updraft: a warm column that lifts to a high line of coins
         const s = from + 8, u = lerp(a.gap.u, b.gap.u, 0.3), c = env.corridor(s);
@@ -239,7 +239,7 @@ function pickups(rows, env, coins, rings, updrafts, food, r, R, flyFrom, end) {
         const s = start + i * 3.4, t = clamp((s - a.s) / (b.s - a.s), 0, 1), e = t * t * (3 - 2 * t);
         if ((s > flyFrom - 12 && s < flyFrom + FLY_FAR - 15) || env.slides?.some((q) => s > q.s0 - 4 && s < q.s1)) continue;
         const u = lerp(a.gap.u, b.gap.u, e), run = sectionAt(env.sections, s).mode === 'run', c = env.corridor(s);
-        coins.push({ s, u, y: run ? env.groundY(env.cx(s) + u, -s) + 1.5 : clamp(lerp(yAt(s, a.gap), yAt(s, b.gap), e), c.minY + 1, c.maxY - 1) });
+        coins.push({ s, u, y: run ? env.groundY(env.cx(s) + u, -s) + 1.5 + up : clamp(lerp(yAt(s, a.gap), yAt(s, b.gap), e), c.minY + 1, c.maxY - 1) });
       }
       if (b.gap.jump) for (let i = -1; i <= 1; i++) { const s = b.s + b.gap.over / 2 + i * 2.4; coins.push({ s, u: b.gap.u, y: env.groundY(env.cx(s) + b.gap.u, -s) + 3.3 - Math.abs(i) * 0.35 }); }
     }

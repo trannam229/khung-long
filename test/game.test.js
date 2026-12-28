@@ -49,6 +49,15 @@ for (const m of ['brachiosaurus', 'velociraptor', 'triceratops']) test(`every le
   assert.deepEqual(hits, [], `${hits.length} hits in ${rows} rows`); assert.equal(jumps > 0, !giant, 'a giant walks over what others jump over');
 });
 
+test('a rider on the head of a giant looks over walls, ducks under branches and finds coins at eye level', () => {
+  const { tall, quick, giant } = MOUNTS.brachiosaurus, eye = tall + 2.4, kinds = new Set();
+  for (const id of ['red_canyon', 'banyan']) { const env = { ...realEnv(id, 5), quick, giant, tall: BIOMES[id].roof - 2.4 }, up = env.tall + 2.4, plan = planLeg(id, BIOMES[id], 5, env);
+    assert.ok(up < eye, `${id}: the neck is carried lower under a roof`);
+    for (const { o, mode } of plan.rows) if (mode === 'run') { const g = env.groundY(env.cx(o.s), -o.s); kinds.add(o.kind); if (o.kind === 'barrier') assert.ok(o.boxes[0].y1 - g < up - 0.5, `${id} wall`); if (o.kind === 'branch_low') assert.ok(o.boxes[0].y0 - g < up && o.boxes[0].y0 - g > up - 1.9, `${id} branch`); }
+    for (const c of plan.coins) if (c.s < env.sections[0].to - 60) assert.ok(Math.abs(c.y - env.groundY(env.cx(c.s) + c.u, -c.s) - up) < 1.5, `${id} coin`); }
+  assert.ok(kinds.has('barrier') && kinds.has('branch_low'));
+});
+
 test('rows are telegraphed and the fork stretch stays free', () => {
   for (const id in BIOMES) for (let seed = 1; seed <= 24; seed++) {
     const { plan, env } = ride(id, seed, { idle: true, env: realEnv(id, seed) });

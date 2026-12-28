@@ -21,6 +21,7 @@ const FLYERS = new Set(Object.values(BIOMES).map((b) => b.flyer ?? 'pteranodon')
 const DUST = { jungle_river: '#6f6a4c', banyan: '#6b5a40', karst_lagoon: '#b9ad8c', red_canyon: '#b8683f', savanna: '#b98f5a', cliff_caves: '#a39c88', cloud_valley: '#9a957f', volcano: '#4a4340', meteor_day: '#6b5240', deep_sea: '#c8b78e', polar_night: '#dfe8f2' };
 const MIST = { red_canyon: '#e9d3bd', savanna: '#f0cfa2', volcano: '#7a5a4e', meteor_day: '#8a5a44', deep_sea: '#2b6d78', polar_night: '#b9cbe0' };
 const NEXT_TIME = { jump: tr('Jump over it next time', 'Lần sau nhảy qua nhé'), duck: tr('Duck lower next time', 'Lần sau cúi thấp nhé'), flap: tr('Flap your wings next time', 'Lần sau đập cánh nhé'), left: tr('Dodge left next time', 'Lần sau né sang trái nhé'), right: tr('Dodge right next time', 'Lần sau né sang phải nhé') };
+const EYE = 2.4; // height of the rider's eyes on the Pteranodon, to which `tall` of the other mounts is added
 const idle = () => new Promise((r) => { const c = new MessageChannel(); c.port1.onmessage = r; c.port2.postMessage(0); });
 
 export async function startGame(mods, { canvas, uiRoot, video, fatal }) {
@@ -101,7 +102,9 @@ export async function startGame(mods, { canvas, uiRoot, video, fatal }) {
   // ---- stage = one leg with everything the game adds to it ----
   function makeEnv(leg, biome, { tall = 0, quick = 0, giant = false }) {
     const ring = Array.from({ length: 64 }, () => ({})); let i = 0;
-    return { length: leg.length, sections: biome.sections, waterY: leg.waterY, solids: leg.solids ?? leg.layout?.solids ?? [], stages: leg.stages ?? leg._?.L?.stages ?? [], slides: leg.slides ?? leg._?.L?.slides ?? [], cruise: biome.cruise, swim: !!biome.swim, tall, quick, giant, meadow: leg.meadow ?? leg._?.L?.meadow, crosser: 'parasaurolophus', cx: (s) => leg.cx(s), groundY: (x, z) => leg.groundY(x, z), corridor: (s) => leg.corridor(clamp(s, 0, leg.length), ring[i = (i + 1) & 63]) };
+    // Metres by which a giant lowers its neck at s for the sake of the rider, rise: metres it is going up in a jump. Under an arch of rock it takes out the jump and a metre more, under the leaves of a forest most of the jump, under the sky nothing.
+    const arches = leg._?.L?.arches ?? [], cover = (s, rise) => !giant || !biome.roof ? 0 : arches.length ? (rise + 1) * arches.reduce((m, a) => Math.max(m, clamp((a.th + 16 - Math.abs(a.s - s)) / 10, 0, 1)), 0) : rise * 0.75;
+    return { length: leg.length, sections: biome.sections, waterY: leg.waterY, solids: leg.solids ?? leg.layout?.solids ?? [], stages: leg.stages ?? leg._?.L?.stages ?? [], slides: leg.slides ?? leg._?.L?.slides ?? [], cruise: biome.cruise, swim: !!biome.swim, tall: giant ? Math.min(tall, (biome.roof ?? 99) - EYE) : tall, quick, giant, cover, meadow: leg.meadow ?? leg._?.L?.meadow, crosser: 'parasaurolophus', cx: (s) => leg.cx(s), groundY: (x, z) => leg.groundY(x, z), corridor: (s) => leg.corridor(clamp(s, 0, leg.length), ring[i = (i + 1) & 63]) };
   }
   async function populate(st, seed) {
     const biome = BIOMES[st.id], easy = mode === 'endless', root = new THREE.Group();
