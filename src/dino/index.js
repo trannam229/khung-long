@@ -94,8 +94,8 @@ function skinMaterial(src, meta, detail, seed) {
         diffuseColor.rgb *= mix(vec3(1.0), uTint * (1.0 + 0.10 * dinoNoise(vRest * 0.9 + uSeed)), 1.0 - vMask.z);
         diffuseColor.rgb *= 1.0 - 0.35 * uWet * (1.0 - vMask.z);
         // Wing skin (mask w = 0) gathers when the arm is folded: soft pleats along the bones, wider where the chord is squeezed against the finger; dull and thick, no light through it.
-        dinoFold = (1.0 - vMask.w) * uFold; float tight = smoothstep(0.6, 1.2, abs(vRest.x)); dinoPleat = 0.5 + (0.5 - 0.25 * tight) * sin(vRest.z * (34.0 - 21.0 * tight) + 2.6 * dinoNoise(vRest * 3.0) + 1.2 * sin(vRest.x * 5.0)); dinoPleat *= 0.75 + 0.25 * dinoNoise(vRest * 11.0);
-        diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(dot(diffuseColor.rgb, vec3(0.33))), diffuseColor.rgb, 0.6) * (0.40 + 0.45 * dinoPleat), dinoFold);`)
+        dinoFold = (1.0 - vMask.w) * uFold; float tight = smoothstep(0.6, 1.2, abs(vRest.x)); float phase = vRest.z * (34.0 - 21.0 * tight) + 2.6 * dinoNoise(vRest * 3.0) + 1.2 * sin(vRest.x * 5.0); /* pleats thinner than a few pixels fade out instead of flickering */ dinoPleat = 0.5 + (0.5 - 0.25 * tight) * (1.0 - smoothstep(0.8, 2.4, fwidth(phase))) * sin(phase); dinoPleat *= 0.75 + 0.25 * dinoNoise(vRest * 11.0);
+        diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(dot(diffuseColor.rgb, vec3(0.33))), diffuseColor.rgb, 0.75) * (0.62 + 0.32 * dinoPleat), dinoFold);`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
         roughnessFactor = clamp(roughnessFactor + dinoFade * (0.5 - dinoDetail.z) * 0.22, 0.03, 1.0); roughnessFactor *= 1.0 - 0.62 * uWet;`)
       .replace('#include <normal_fragment_maps>', chunk.normal_fragment_maps.replace('mapN.xy *= normalScale;', 'mapN.xy *= normalScale; mapN.xy += (dinoDetail.xy * 2.0 - 1.0) * dinoFade * uDetailK.y;') + `
@@ -147,11 +147,11 @@ function inPass(mesh, sphere, test) {
   mesh.intersectsFrustum = (f) => test(isShadow(f)) && f.intersectsObject(mesh);
 }
 
-/** light: only the small files (LOD1, 512 px maps), always shown: a whole garden fits in memory. They cannot be ridden. */
-export async function loadDinos(renderer, ids, onProgress = () => {}, { light = false } = {}) {
+/** light: only the small files (LOD1, 512 px maps), always shown: a whole garden fits in memory. They cannot be ridden. tack: false leaves out saddle and rider: an animal to look at, not to ride. */
+export async function loadDinos(renderer, ids, onProgress = () => {}, { light = false, tack = !light } = {}) {
   const loader = new GLTFLoader();
   const small = (id) => bodyOf(id) + (bodyOf(id).startsWith('mount') ? '.light' : '.lod1');     // the LOD1 of the winged mounts is a bare shadow caster
-  const files = [...new Set(ids.flatMap((id) => (light ? [small(id)] : [bodyOf(id), bodyOf(id) + '.lod1', ...(isMount(id) ? [gearOf(id), gearOf(id) + '.lod1'] : [])])))], gears = light ? [] : [...new Set(ids.filter(isMount).map(gearOf))];
+  const files = [...new Set(ids.flatMap((id) => (light ? [small(id)] : [bodyOf(id), bodyOf(id) + '.lod1', ...(tack && isMount(id) ? [gearOf(id), gearOf(id) + '.lod1'] : [])])))], gears = tack ? [...new Set(ids.filter(isMount).map(gearOf))] : [];
   let done = 0;
   const detail = await new THREE.TextureLoader().loadAsync(DIR + 'skin_detail.png');
   detail.wrapS = detail.wrapT = THREE.RepeatWrapping; await prepTexture(detail, renderer);
@@ -168,7 +168,7 @@ export async function loadDinos(renderer, ids, onProgress = () => {}, { light = 
     for (const m of [mesh, mesh1]) if (m) await prepMaterial(m.material, renderer);
     mesh.geometry.computeBoundingSphere();
     const sphere = mesh.geometry.boundingSphere.clone(); sphere.radius *= 1.3;            // room for any pose, so no per-frame bound update
-    kinds[id] = { id, scene: g.scene, lod1: mesh1, clips: g.animations, meta, sphere, pool: [], mats: [mesh.material, mesh1?.material] };
+    kinds[id] = { id, scene: g.scene, geometry: mesh.geometry, lod1: mesh1, clips: g.animations, meta, sphere, pool: [], mats: [mesh.material, mesh1?.material] };
   }
 
   const v = new THREE.Vector3();
@@ -227,10 +227,10 @@ export async function loadDinos(renderer, ids, onProgress = () => {}, { light = 
     },
     /** The saddled animal under the player: 'mount', 'mount_sea' or 'ride_<species>'. Smoothed inputs: bank, pitch, lean -1..1, flap 0..1. */
     mount(id = ids.find(isMount)) {
-      const kind = kinds[id]; if (light || !kind || !isMount(id)) throw new Error('mount not loaded: ' + id);
+      const kind = kinds[id]; if (!tack || !kind || !isMount(id)) throw new Error('mount not loaded: ' + id);
       const gear = gearOf(id); return createMount(build(kind), find(gltf[gear].scene), find(gltf[gear + '.lod1'].scene), leather, skinMaterial, inPass, kind.sphere);
     },
-    dispose() { for (const k of Object.values(kinds)) for (const m of k.mats) if (m) for (const t of ['map', 'normalMap', 'roughnessMap']) m[t]?.dispose(); for (const g of gears) { const m = find(gltf[g].scene).material; for (const t of ['map', 'normalMap', 'roughnessMap']) m[t]?.dispose(); } detail.dispose(); if (leather) leather.dispose(); },
+    dispose() { for (const k of Object.values(kinds)) for (const g of [k.geometry, k.lod1?.geometry]) g?.dispose(); for (const k of Object.values(kinds)) for (const m of k.mats) if (m) for (const t of ['map', 'normalMap', 'roughnessMap']) m[t]?.dispose(); for (const g of gears) { const m = find(gltf[g].scene).material; for (const t of ['map', 'normalMap', 'roughnessMap']) m[t]?.dispose(); } detail.dispose(); if (leather) leather.dispose(); },
   };
   return dinos;
 }

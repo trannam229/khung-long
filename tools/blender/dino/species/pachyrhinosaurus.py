@@ -26,7 +26,7 @@ def head(S):
         S.blob('boss', (.215, .315, .36), (.135, .105, .20), 'head', .09, pitch=6, yaw=-10, roll=-14)
         n = 46; Z = r.uniform(.26, 1.12, n); A = r.uniform(.05, 1.25, n); Y = np.interp(Z, [.3, .66, .86, 1.03, 1.15], [.23, .28, .24, .17, .08]); Q = S.snap(np.c_[.29 * np.sin(A), Y + .24 * np.cos(A), Z], .4); C = np.c_[0 * Z, Y - .04, Z]      # rough: low knobs and shallow pits all over it
         for i, (p, c, a) in enumerate(zip(Q, C, A)):
-            s = r.uniform(.026, .048); u = unit(p - c); S.blob('boss' if i % 3 else 'pit', p + u * s * (-.42 if i % 3 else .38), V3(s * 1.15, s * .8, s * r.uniform(1, 1.7)), 'head' if i % 3 else None, s * .9, 'add' if i % 3 else 'sub', yaw=r.uniform(-50, 50), roll=-math.degrees(a))
+            s = r.uniform(.026, .048); u = unit(p - c); S.blob('boss' if i % 3 else 'pit', p + u * s * (-.42 if i % 3 else .60), V3(s * 1.15, s * .8, s * r.uniform(1, 1.7)), 'head' if i % 3 else None, s * .9, 'add' if i % 3 else 'sub', yaw=r.uniform(-50, 50), roll=-math.degrees(a))
         for q in (.10, .02): S.line('boss_rim', [(.20, .22 - q, .40), (.25, .20 - q, .60), (.25, .15 - q, .82), (.22, .08 - q, 1.0), (.15, .02 - q, 1.13)], .010, .022)
         # corner horns of the frill: up and back out of the rim, curving outward and a little forward
         P = lambda a, b, o=0.: frill(a, b, o); S.tube('horn_root', [(*P(.42, .66, .0), .100, .060), (*P(.47, .80, .0), .082, .068), (*P(.51, .90, .01), .070, .064)], 'head', .08)
@@ -43,21 +43,20 @@ DENSE = [((.10, 1.85, 2.4), (.45, .85, 1.0), .7), ((.29, 1.92, 2.35), (.13, .13,
 def paint(T):
     z, y = T.P[:, 2], T.P[:, 1]; body = 1 - T.region('head', 'jaw'); up = T.up; n = T.noise(.9, 4)
     # grey-brown winter hide: dark back, pale mottled belly, coarse patches of rubbed skin; hoar frost on everything that faces up
-    blotch = step(.0, .35, T.noise(1.2, 4, seed=2, stretch=(1, .7, 1.4)) + .25 * up) * step(-.45, .2, up + .3 * n) * body * step(.7, 1.5, y); pale = step(.10, .36, T.noise(2.6, 4, seed=6)) * body * .4
-    d = skin(T, '#33291f', '#5c4c3d', '#93816b', blotch * .6, '#262423', scale=.030, wrinkle=1.35, feature=1.0, mud='#b4b8bd', mud_height=.20, crack=.30, claw=('#1f1c1a', '#5b5249'), iris=('#7a4a1c', '#241204'), pupil=.32, rough=.70); c = d['color']; c[:] = mix(c, c * F32([1.20, 1.16, 1.10]), pale)
-    ros = step(.03, -.012, T.dist('rosette', False)); c[:] = mix(c, c * 1.25 + .02, ros * .5 * T.skin); d['height'] += .004 * ros * T.skin
+    blotch = step(.0, .35, T.noise(1.2, 4, seed=2, stretch=(1, .7, 1.4)) + .25 * up) * step(-.45, .2, up + .3 * n) * body * step(.7, 1.5, y); pale = step(.10, .36, T.noise(2.6, 4, seed=6)) * body * .25
+    d = skin(T, '#473f37', '#6b5e50', '#a89880', blotch * .66, '#2d2723', scale=.030, wrinkle=1.0, feature=.7, mud='#6a6157', mud_height=.17, crack=.30, claw=('#3a342d', '#8f8270'), iris=('#a8702a', '#40200a'), pupil=.32, rough=.70); c = d['color']; c[:] = mix(c, c * F32([1.20, 1.16, 1.10]), pale)
     L = local(T, HEAD, PITCH, tc.SCALE); h = T.region('head') * T.skin; w = 1 - T.mouth; R = rot(0, 90, tc.FR['roll']); q = L - F32(tc.FR['c']); a, b = np.abs(q @ F32(R[:, 2])), q @ F32(R[:, 1])
     on = step(-.02, .18, b) * step(.10, .04, T.dist('frill', False)) * h * step(.2, -.2, T.N @ F32(rot(PITCH) @ R[:, 0])); g = T.noise(9, 4); win = step(.20, .11, np.hypot((a - .34) * 1.1, b - .36) + .05 * T.noise(7, 3))      # skin over the frill windows: dull rust with a pale ring
-    c[:] = mix(c, rgb('#6f6151') * (1 + .4 * g)[:, None], on * .55); c[:] = mix(c, rgb('#6f3a28') * (1 + .5 * g)[:, None], on * win * .62); c[:] = mix(c, rgb('#292422'), on * step(.045, .01, np.abs(np.hypot((a - .34) * 1.1, b - .36) - .20) + .03 * T.noise(8, 3)) * .5)
-    ep = step(.02, -.01, T.dist('epocc', False)) * h; c[:] = mix(c, rgb('#8a7f70') * (1 + .4 * T.noise(20, 3))[:, None], ep * .7); d['rough'] -= .12 * ep; d['height'] *= 1 - .6 * ep
+    c[:] = mix(c, rgb('#84705a') * (1 + .25 * g)[:, None], on * .55); c[:] = mix(c, rgb('#7c422d') * (1 + .35 * g)[:, None], on * win * .62); c[:] = mix(c, rgb('#4a3f36'), on * step(.045, .01, np.abs(np.hypot((a - .34) * 1.1, b - .36) - .20) + .03 * T.noise(8, 3)) * .5)
+    ep = step(.02, -.01, T.dist('epocc', False)) * h; c[:] = mix(c, rgb('#b3a58e') * (1 + .25 * T.noise(20, 3))[:, None], ep * .7); d['rough'] -= .12 * ep; d['height'] *= 1 - .6 * ep
     # boss: cracked, layered horn, darkest in the pits, worn pale on the knobs
     bo = step(.030, -.012, T.dist('boss', False) + .02 * T.noise(12, 3)) * h; f = T.noise(7, 5, ridged=True, stretch=(1, .5, 1)); g2 = T.noise(20, 4); top = step(-.02, .10, T.c1 + .4 * T.c2 + .10 * g2)
-    c[:] = mix(c, mix(rgb('#1f1a16')[None], rgb('#6f6150')[None], np.clip(.15 + .75 * top + .35 * g2 - .5 * step(.45, .85, f), 0, 1)[:, None]) * (1 + .20 * T.noise(45, 3))[:, None], bo * .93); d['height'] = mix(d['height'], .014 * g2 - .020 * step(.40, .85, f) + .006 * T.noise(45, 3), bo); d['rough'] = mix(d['rough'], .62 - .12 * top, bo)
-    beak = np.clip(step(1.10, 1.15, L[:, 2] + .02 * T.noise(8, 2)) * h + step(.80, .84, L[:, 2] - .10 * step(-.4, -.6, L[:, 1])) * T.region('jaw') * T.skin, 0, 1) * w
-    f = T.noise(4, 4, stretch=(6, 1, 6)); c[:] = mix(c, mix(rgb('#1f1b18')[None], rgb('#6e6151')[None], step(-.05, .55, f + .5 * T.noise(3, 3) + .25 * step(1.1, 1.4, L[:, 2]))[:, None] * np.ones((1, 3), np.float32)), beak * .94); d['rough'] = mix(d['rough'], .42 + .2 * np.abs(f), beak); d['height'] = mix(d['height'], .004 * f, beak)
-    c[:] = mix(c, c * .10, step(.012, -.010, T.dist('nostril', False)) * T.skin); r = np.linalg.norm((L - F32([.27, .115, .50])) / F32([.12, .10, .15]), axis=1) + .4 * T.noise(8, 3); c[:] = mix(c, c * .5, step(1.2, .5, r) * h * .8); d['height'] *= step(-.01, .03, T.dist('almond', False)) * .999 + .001
-    c[:] = np.clip(c, 0, 1) ** .94; frost = step(.60, 1.1, up + .75 * T.noise(3.5, 4, seed=12)) * step(1.6, 2.2, y) * body * T.skin; c[:] = mix(c, rgb('#d5dbe0') * (1 + .10 * T.noise(30, 3))[:, None], frost * .55); d['rough'] = mix(d['rough'], .85, frost * .7)
-    lipline(T, d, .02); lids(T, d, .054); m = T.mat == HORN; keratin(T, d, m, '#4d443b', '#a5957e', blend=(.10, .75)); tip = step(.72, .98, T.aux[:, 0] + .08 * T.noise(12, 2)) * m; c[:] = mix(c, rgb('#262019'), tip * .7)
+    c[:] = mix(c, mix(rgb('#33291f')[None], rgb('#6f5b41')[None], np.clip(.15 + .75 * top + .35 * g2 - .5 * step(.45, .85, f), 0, 1)[:, None]) * (1 + .20 * T.noise(45, 3))[:, None], bo * .93); d['height'] = mix(d['height'], .014 * g2 - .020 * step(.40, .85, f) + .006 * T.noise(45, 3), bo); d['rough'] = mix(d['rough'], .62 - .12 * top, bo)
+    beak = np.clip(step(.945, .985, L[:, 2] - .24 * step(-.34, -.04, L[:, 1]) + .02 * T.noise(8, 2)) * h * (1 - bo) + step(.80, .84, L[:, 2] - .10 * step(-.4, -.6, L[:, 1])) * T.region('jaw') * T.skin, 0, 1) * w
+    f = T.noise(4, 4, stretch=(6, 1, 6)); c[:] = mix(c, mix(rgb('#352d26')[None], rgb('#75664f')[None], step(-.5, .9, f + .4 * T.noise(3, 3) + .35 * step(1.1, 1.4, L[:, 2]))[:, None] * np.ones((1, 3), np.float32)), beak * .94); d['rough'] = mix(d['rough'], .42 + .2 * np.abs(f), beak); d['height'] = mix(d['height'], .004 * f, beak)
+    c[:] = mix(c, c * .06, step(.010, -.012, T.dist('nostril', False)) * T.skin); d['height'] *= step(-.012, .02, T.dist('nostril', False)); r = np.linalg.norm((L - F32([.27, .115, .50])) / F32([.12, .10, .15]), axis=1) + .4 * T.noise(8, 3); c[:] = mix(c, c * .5, step(1.2, .5, r) * h * .8); d['height'] *= step(-.01, .03, T.dist('almond', False)) * .999 + .001
+    frost = step(.66, 1.2, up + .75 * T.noise(3.5, 4, seed=12)) * step(1.6, 2.2, y) * body * T.skin; c[:] = mix(c, rgb('#d5dbe0') * (1 + .10 * T.noise(30, 3))[:, None], frost * .40); d['rough'] = mix(d['rough'], .85, frost * .7)
+    lipline(T, d, .02); lids(T, d, .054); m = T.mat == HORN; keratin(T, d, m, '#6b5f50', '#c2b296', blend=(.10, .75)); tip = step(.72, .98, T.aux[:, 0] + .08 * T.noise(12, 2)) * m; c[:] = mix(c, rgb('#3a3129'), tip * .7)
     return d
 
 def clips(A):

@@ -18,7 +18,7 @@ const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(32, innerW
 const hdr = await new HDRLoader().loadAsync(`/hdri/${q.get('bg') ?? 'kloofendal_48d_partly_cloudy_puresky'}.hdr`); hdr.mapping = THREE.EquirectangularReflectionMapping; scene.background = hdr; scene.environment = hdr; scene.environmentIntensity = 0.75;
 const [az, el] = (q.get('sun') ?? '50,42').split(',').map((x) => x * Math.PI / 180);
 const sun = new THREE.DirectionalLight('#fff0dc', 4.2); sun.position.set(Math.sin(az) * Math.cos(el), Math.sin(el), Math.cos(az) * Math.cos(el)).multiplyScalar(60); sun.castShadow = true; sun.shadow.mapSize.set(4096, 4096); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.03; sun.shadow.radius = 3; scene.add(sun, sun.target);
-const tl = new THREE.TextureLoader(), tex = (n, srgb) => { const t = tl.load(`/tex/${q.get('ground') ?? 'forest_ground_04'}/${n}.jpg`); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(400, 400); t.anisotropy = 8; if (srgb) t.colorSpace = THREE.SRGBColorSpace; return t; };
+const tl = new THREE.TextureLoader(), tex = (n, srgb) => { const t = tl.load(`/tex/${q.get('ground') ?? 'forest_ground_04'}/${n}.avif`); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(400, 400); t.anisotropy = 8; if (srgb) t.colorSpace = THREE.SRGBColorSpace; return t; };
 const ground = new THREE.Mesh(new THREE.PlaneGeometry(1600, 1600).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ map: tex('diff', true), normalMap: tex('nor'), roughnessMap: tex('arm'), color: '#bbb' })); ground.receiveShadow = true; scene.add(ground); scene.fog = new THREE.Fog('#c4d2dc', 60, 260);
 
 const lineup = q.has('lineup');
@@ -27,7 +27,7 @@ if (lineup) ids = (await Promise.all(ids.map(async (id) => ((await fetch(`/model
 const dinos = await loadDinos(renderer, ids), list = [];
 let span = 0;
 for (const id of ids) {
-  const d = id === 'mount' ? dinos.mount() : dinos.spawn(id); scene.add(d.object); const r = dinos.kinds[id].sphere.radius / 1.3;
+  const d = id === 'mount' || q.get('view') === 'pov' || q.has('blow') ? dinos.mount(id) : dinos.spawn(id); scene.add(d.object); const r = dinos.kinds[id].sphere.radius / 1.3;
   if (lineup) { d.object.rotation.y = -Math.PI / 2 * 0.55; span += r * 0.75; d.object.position.x = span; span += r * 0.75; } list.push(d);
 }
 const s = Math.max(6, lineup ? span / 2 + 4 : dinos.kinds[ids[0]].sphere.radius); Object.assign(sun.shadow.camera, { left: -s, right: s, top: s, bottom: -s, near: 1, far: 160 }); if (lineup) { for (const d of list) d.object.position.x -= span / 2; }
@@ -39,7 +39,7 @@ const box = new THREE.Box3(), c = new THREE.Vector3(), sz = new THREE.Vector3();
 function frame() {
   if (lineup) { ctl.target.set(0, 3.2, 0); camera.position.set(0, 5.5, Math.max(span * 1.0, Math.max(...ids.map((i) => dinos.kinds[i].sphere.radius)) * 3) * 1.68 / Math.min(1.78, camera.aspect)); ctl.update(); return; }
   if (st.view === 'pov') { const p = list[0].pov.getWorldPosition(new THREE.Vector3()); camera.near = 0.05; camera.fov = +(q.get('fov') ?? 68); camera.updateProjectionMatrix(); camera.position.copy(p); ctl.target.copy(p).add(new THREE.Vector3(0, -Math.tan((q.get('tilt') ?? 8) * Math.PI / 180), 1)); ctl.update(); return; }   // rider's eye
-  const k = dinos.kinds[ids[0]]; box.setFromBufferAttribute(k.scene.getObjectByProperty('isSkinnedMesh', true).geometry.attributes.position); box.getCenter(c); box.getSize(sz); const R = Math.max(sz.z, sz.x) * 0.55, h = list[0].object.getObjectByName('head');
+  const k = dinos.kinds[ids[0]]; box.setFromBufferAttribute(k.scene.getObjectByProperty('isSkinnedMesh', true).geometry.attributes.position); box.getCenter(c); box.getSize(sz); if (q.has('blow')) { const z = 1.25 * (list[0].meta.scale ?? 1); c.multiplyScalar(z / 1.25); sz.multiplyScalar(z); } const R = Math.max(sz.z, sz.x) * 0.55, h = list[0].object.getObjectByName('head');
   const dirs = { side: [1, 0.06, 0.02], front: [0.02, 0.1, 1], top: [0.05, 1, 0.01], 34: [0.75, 0.22, 0.85], rear: [-0.6, 0.35, -0.9], low: [0.5, -0.08, 0.9] };
   if (st.view in dirs) { const d = new THREE.Vector3(...dirs[st.view]).normalize(), f = st.view === 'front' ? Math.max(sz.y * 0.75, sz.x * 0.6) : R; camera.position.copy(c).addScaledVector(d, f / Math.tan(camera.fov * Math.PI / 360) / Math.min(camera.aspect, 1.78) * 1.05 + (st.view === 'front' ? sz.z / 2 : 0)); if (st.view === 'low') camera.position.y = 1.2; ctl.target.copy(c); }
   else { const w = h.getWorldPosition(new THREE.Vector3()), r = k.meta.headSize ?? sz.z * 0.12, off = { face: [1.5, 0.25, 1.7], jaw: [0.9, -0.35, 2.2], profile: [2.3, 0.1, 0.0], eye: [0.75, 0.15, 0.45], foot: [1.2, 0.7, 1.6] }[st.view] ?? [1.5, 0.3, 1.7];
@@ -49,6 +49,8 @@ function frame() {
 for (const d of list) d.play(st.clip, { fade: 0 });
 const apply = () => { if (frozen !== null) for (const d of list) { const a = d.actions[st.clip]; if (a) { a.time = frozen; a.paused = true; } } };
 apply(); list.forEach((d) => d.update(0)); scene.updateMatrixWorld(true); frame();
+// blow=<move>&at=0.5: the skill move of src/dino/strikes.js that far through (0..1), its stance held
+if (q.has('blow')) { const d = list[0], { MOVES } = await import('/src/dino/strikes.js'), m = MOVES[q.get('blow')]; d.film = 1; if (q.get('hold') !== '0') d.stance(q.get('blow')); for (let i = 0; i < 60; i++) d.update(1 / 60, {}); if (q.get('at') !== 'hold') { d.strike(q.get('blow')); for (let i = Math.round(+q.get('at') * m.secs * 60); i--;) d.update(1 / 60, {}); } d.update = () => {}; }
 if (q.has('lod')) list.forEach((d) => d.setLod(+q.get('lod')));
 window.__dino = { list, dinos, scene, camera, renderer, set(o) { Object.assign(st, o); if ('clip' in o) list.forEach((d) => { d.mixer.stopAllAction(); d.actions[st.clip]?.reset().play(); }); if ('t' in o) frozen = o.t; else if ('clip' in o) frozen = null; apply(); list.forEach((d) => d.update(0)); scene.updateMatrixWorld(true); frame(); } };
 addEventListener('resize', () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); });

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { BIOMES, START } from '../src/biomes.js';
 import { MOUNTS, AIR, unlocked, owned, zone, mountsFor, mountIn } from '../src/mounts.js';
 import { forkChoices } from '../src/game/rules.js';
+import { MOVES } from '../src/dino/strikes.js';
 
 const blank = () => ({ biomes: {}, mounts: {} }), all = { biomes: {}, mounts: Object.fromEntries(Object.keys(MOUNTS).map((m) => [m, 1])) };
 
@@ -22,4 +23,14 @@ test('regions open in adventures: a fork leads to a locked one while there are a
   const s = blank(), been = [START]; assert.deepEqual(Object.keys(BIOMES).filter((b) => unlocked(s, b)), [START]);
   for (let i = 0; i < 10; i++) { const two = forkChoices(been, Math.random, s), k = two.findIndex((b) => !unlocked(s, b)); assert.ok(k >= 0 && two[0] !== two[1]); s.biomes[two[k]] = 1; been.push(two[k]); }
   assert.ok(Object.keys(BIOMES).every((b) => unlocked(s, b)));
+});
+
+test('every mount strikes in its own way, and each blow starts and ends in the pose of the clip', () => {
+  const kinds = Object.values(MOUNTS).map((m) => m.move); assert.equal(new Set(kinds).size, kinds.length, 'two mounts share a move'); for (const k of kinds) assert.ok(MOVES[k], k);
+  const pose = (fn) => { let most = 0; const add = (...v) => { for (const x of v) most = Math.max(most, Math.abs(x ?? 0)); }; fn({ grip: true, sink: add, turn: (part, x, y, z) => add(x, y, z), body: (x, y, z, ...turns) => { add(x, y, z); for (const r of turns) add(((r % 360) + 540) % 360 - 180); } }); return most; };
+  for (const [k, m] of Object.entries(MOVES)) {
+    assert.ok(m.secs > 0.5 && m.hit > 0 && m.hit < 1, k);
+    for (const side of [1, -1]) { for (const u of [0, 1]) assert.ok(pose((P) => m.strike(u, P, side)) < 0.5, `${k} jumps at ${u}`); assert.ok(pose((P) => m.strike(m.hit * 0.7, P, side)) > 15, k + ' is hardly visible'); }
+    for (let t = 0; t < 3; t += 0.37) assert.ok(pose((P) => m.hold?.(0, t, P, 2)) < 0.01, k + ' does not let go');
+  }
 });

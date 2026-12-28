@@ -235,7 +235,7 @@ export async function startGame(mods, { canvas, uiRoot, video, fatal }) {
     readInput(dt, row, autopilot);
     if (row) { aim.u = row.gap.u; aim.y = row.gap.y; aim.w = row.gap.w; aim.h = row.gap.h; aim.over = row.gap.over; aim.ds = row.s - p.s; }
     if (chosen) { aim.u = chosen.dir * env.corridor(p.s).half * 0.6; aim.y = null; aim.w = 1; aim.ds = 12; }
-    saddleUp(true); if ((inp.skill || skill.active) && play && state !== 'transition' && !dying && ram(row, p)) { if (!row.o.told) { row.o.told = true; sound('roar_small', null, 0.6); rig.mount.strike?.('ram', 1.1); setPrompt(null); } }
+    saddleUp(true); if ((inp.skill || skill.active) && play && state !== 'transition' && !dying && ram(row, p)) { if (!row.o.told) { row.o.told = true; sound('roar_small', null, 0.6); skill.ram(p, rig, row.o); setPrompt(null); } }
     else if (inp.skill && play && state !== 'transition' && !dying && skill.fire(p, fx, rig)) { healed = 0; emit('game:skill', { id: stage.id }); setPrompt(null); }
     if (play) skill.before(p, inp, dt); else p.rush = p.pull = 0;
     const assist = mode === 'endless' ? 1 : 0.7, n = dt > 0.02 ? 2 : 1;
@@ -260,6 +260,7 @@ export async function startGame(mods, { canvas, uiRoot, video, fatal }) {
       if (state === 'ride' && !due && missed <= 0 && hintT <= 0 && hintIn < 0 && hints < 2 && p.mode === 'fly' && p.air > 1.5 && tt > 4.6 && cardFor <= 0 && !stage.herd.passing && clock - tempted > 1 && !inp.glide) { hintT = 2.4; hintIn = 14; hints++; }
       let show = due; if (!due && state === 'ride') { if (missed > 0 && !run.over && cardFor <= 0 && !stage.herd.pass) { show = missedSign; note = NEXT_TIME[show]; } else if (hintT > 0) show = 'glide'; }
       if (p.wall && show === 'skill') note = control === 'camera' ? tr('Path blocked: hands together to break through', 'Đường bị chặn: chụm hai tay để phá') : tr('Path blocked: press E to break through', 'Đường bị chặn: bấm E để phá');
+      if (rig.filmed > 0 && show !== 'flap' && state !== 'fork') show = note = null; // no signs over the picture while the mount clears the way by itself
       if (note !== shownNote) { shownNote = note; prompt = undefined; } setPrompt(show, note, due === 'jump' || due === 'duck' ? tt - 0.35 : 0);
     }
     for (const it of stage.obstacles) { const d = it.o.s - p.s, v = d > -14 && d < 330; it.group.visible = v; if (v) it.update?.(p, dt, fx, camera); }

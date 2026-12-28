@@ -9,11 +9,11 @@ FACE = ((0, 3.72, 3.0), .78)
 HEAD, PITCH, OPEN, JAW, JAW_SHUT = (0, 3.72, 2.46), 8, 22, (0, -.150, .0), -23.5
 HIP, KNEE, ANKLE, BALL = (.27, 2.44, -.10), (.40, 1.72, .60), (.32, .78, -.20), (.32, .13, -.02)
 TOES = dict(toe3=[(.32, .12, .04), (.33, .085, .32), (.335, .07, .55)], toe4=[(.40, .115, .02), (.47, .08, .27), (.51, .065, .46)])
-TOE2 = [(.245, .17, .03), (.225, .33, .17), (.215, .37, .30)]
+TOE2 = [(.245, .17, .03), (.230, .275, .17), (.222, .285, .30)]
 SH, EL, WR = (.28, 2.30, 1.50), (.44, 1.76, 1.10), (.47, 1.90, 1.72)
 FING = dict(fing1=[(.43, 1.86, 1.80), (.40, 1.72, 1.94)], fing2=[(.47, 1.86, 1.84), (.47, 1.64, 2.10), (.47, 1.50, 2.20)], fing3=[(.50, 1.86, 1.80), (.52, 1.66, 2.00), (.52, 1.56, 2.07)])
-BODY = [(0, 2.64, -5.25, .012, .012, .012), (0, 2.62, -4.6, .030, .032, .032), (0, 2.58, -3.4, .055, .06, .06), (0, 2.54, -2.2, .09, .095, .11), (0, 2.50, -1.2, .15, .16, .20, 2.1, .1), (0, 2.48, -.55, .24, .25, .35, 2.1, .1), (0, 2.46, .0, .30, .29, .44, 2.1, .1),
-        (0, 2.42, .6, .345, .30, .47, 2.1, .1), (0, 2.43, 1.15, .335, .30, .45, 2.1, .1), (0, 2.54, 1.60, .25, .26, .35, 2.05), (0, 2.78, 1.90, .165, .20, .24), (0, 3.09, 2.05, .130, .165, .185), (0, 3.40, 2.16, .115, .145, .155), (0, 3.62, 2.31, .108, .125, .135), (0, 3.70, 2.43, .105, .105, .125)]
+BODY = [(0, 2.64, -5.25, .012, .012, .012), (0, 2.62, -4.6, .030, .032, .032), (0, 2.58, -3.4, .055, .06, .06), (0, 2.54, -2.2, .10, .11, .13), (0, 2.50, -1.2, .18, .19, .25, 2.1, .1), (0, 2.48, -.55, .26, .27, .39, 2.1, .1), (0, 2.46, .0, .30, .29, .44, 2.1, .1),
+        (0, 2.42, .6, .345, .30, .47, 2.1, .1), (0, 2.43, 1.15, .335, .30, .45, 2.1, .1), (0, 2.54, 1.60, .27, .28, .38, 2.05), (0, 2.78, 1.88, .200, .24, .29), (0, 3.09, 2.03, .162, .20, .225), (0, 3.40, 2.14, .138, .170, .180), (0, 3.62, 2.29, .122, .142, .150), (0, 3.70, 2.43, .108, .110, .130)]
 lin = lambda h: (rgb(h) if isinstance(h, str) else np.asarray(h)) ** 2.2
 
 def sculpt(S):
@@ -44,9 +44,9 @@ def head(S):
         S.line('lip', [(.125, -.172, .20), (.098, -.172, .36), (.070, -.166, .54), (.058, -.152, .74), (.052, -.138, .92), (.030, -.118, 1.045), (0, -.112, 1.062)], .006, .012, False)
         with S.at(JAW, OPEN): S.line('jaw_groove', [(.104, -.045, .10), (.084, -.042, .28), (.056, -.034, .52), (.047, -.030, .76)], -.004, .012)
         for i, z in enumerate(np.linspace(.985, .30, 15)):
-            l = (.042 + .018 * math.sin(i * 2.3)) * (1 if 2 < i < 11 else .8); x = float(np.interp(z, [.3, .5, .72, .9, .985], [.088, .060, .046, .041, .026])); y = float(np.interp(z, [.3, .72, .985], [-.170, -.142, -.110])); r = .006 + .11 * l; S.horn([(x, y + .006, z, r * .7, r), (x, y - l * .55, z - .006, r * .5, r * .72), (x, y - l, z - .030, .0015, .0015)], TOOTH, 'head', up=(0, 0, 1), seg=5, rings=3)
+            l = (.025 + .009 * math.sin(i * 2.3)) * (1 if 2 < i < 11 else .8); x = -.005 + float(np.interp(z, [.3, .5, .72, .9, .985], [.088, .060, .046, .041, .026])); y = float(np.interp(z, [.3, .72, .985], [-.170, -.142, -.110])); r = .006 + .11 * l; S.horn([(x, y + .006, z, r * .7, r), (x, y - l * .55, z - .006, r * .5, r * .72), (x, y - l, z - .030, .0015, .0015)], TOOTH, 'head', up=(0, 0, 1), seg=5, rings=3)
         with S.at(JAW, OPEN):
-            for i, z in enumerate(np.linspace(.925, .28, 14)): l = .044 + .016 * math.sin(i * 2.9); x = float(np.interp(z, [.28, .52, .76, .925], [.072, .043, .034, .024])); r = .006 + .11 * l; y = float(np.interp(z, [.5, .76, .925], [0, .010, .030])); S.horn([(x, y - .012, z, r * .7, r), (x, y + l * .55, z - .004, r * .5, r * .72), (x, y + l, z - .022, .0015, .0015)], TOOTH, 'jaw', up=(0, 0, 1), seg=5, rings=3)
+            for i, z in enumerate(np.linspace(.925, .28, 14)): l = .028 + .009 * math.sin(i * 2.9); x = -.004 + float(np.interp(z, [.28, .52, .76, .925], [.072, .043, .034, .024])); r = .006 + .11 * l; y = float(np.interp(z, [.5, .76, .925], [0, .010, .030])); S.horn([(x, y - .012, z, r * .7, r), (x, y + l * .55, z - .004, r * .5, r * .72), (x, y + l, z - .022, .0015, .0015)], TOOTH, 'jaw', up=(0, 0, 1), seg=5, rings=3)
 
 def arm(S):
     S.tube('uparm', [(*SH, .085, .12, .12), (.37, 2.02, 1.30, .070, .09, .09), (*EL, .052, .062, .066)], 'arm', .08, up=(0, 0, 1)); S.tube('forearm', [(*EL, .052, .056, .064), (.465, 1.82, 1.38, .050, .056, .054), (*WR, .036, .040, .042)], 'arm', .04, up=(0, 1, 0)); S.tube('palm', [(*WR, .036, .044, .05), (.472, 1.86, 1.84, .042, .050, .055)], 'arm', .03, up=(0, 0, 1))
@@ -58,9 +58,9 @@ def coat(P, N):
     """Large-scale plumage colour (sRGB) at points of the body: used for the skin below and as the tint of the tufts on it, so both always agree."""
     P, N = F32(P), F32(N); x, y, z = np.abs(P[:, 0]), P[:, 1], P[:, 2]; C = lambda h: np.tile(rgb(h), (len(P), 1)); n = fbm(P * 1.6, 3); n2 = fbm(P * 5 + 9, 3)
     ax = np.interp(z, [b[2] for b in BODY], [b[1] for b in BODY]); v = mix((y - ax) / np.interp(z, [-5.3, -1.5, 0, 1.6], [.06, .16, .40, .36]), N[:, 2] * -.75 + N[:, 1] * .4, step(1.45, 1.95, z)) + .30 * n     # 1 back .. -1 belly
-    c = mix(mix(C('#a08d6c'), C('#8f6646'), step(-.75, -.15, v)), C('#45301f'), step(.05, .85, v))
-    bars = np.sin(2 * math.pi * (z * 2.1 + .5 * n + .35 * np.abs(v))) + .7 * n2; c = mix(c, C('#241812'), step(.15, .75, bars) * step(-.15, .45, v) * step(1.9, 1.4, z) * .75)
-    leg = (y < 2.25) & (z < 1.0) & (x > .1); c = mix(c, C('#846544'), leg * step(2.3, 1.9, y) * .6); c = mix(c, C('#33261f'), step(1.05, .85, y) * .8)
+    c = mix(mix(C('#b7a685'), C('#94704f'), step(-.85, .05, v)), C('#5c4330'), step(.0, 1., v))
+    bars = np.sin(2 * math.pi * (z * 2.1 + .5 * n + .35 * np.abs(v))) + .7 * n2; c = mix(c, C('#3a2a20'), step(-.2, .9, bars) * step(-.25, .55, v) * step(1.9, 1.4, z) * .55)
+    leg = step(.10, .22, x) * step(1.15, .85, z) * step(-1.2, -.7, z) * step(2.75, 2.35, y); c = mix(c, C('#866747'), leg * .75); c = mix(c, C('#4a3a2e'), step(1.15, .85, y) * .7)
     # neck and head: russet nape, pale throat, black mask through the eye
     q = (P - F32(HEAD)) @ F32(rot(PITCH)); q[:, 0] = np.abs(q[:, 0]); neck = step(1.65, 1.95, z) * step(2.7, 3.0, y); nape = step(-.2, .45, v); c = mix(c, mix(C('#a59474'), C('#643a24'), nape), neck * .85); hd = step(-.12, .02, q[:, 2]) * step(3.3, 3.5, y)
     c = mix(c, mix(C('#ab9b7b'), C('#54301e'), step(-.02, .07, q[:, 1] + .02 * n2)), hd); mask = step(.075, .035, np.abs(q[:, 1] - np.interp(q[:, 2], [-.15, .2, .5, 1], [.03, .03, -.02, -.04])) + .015 * n2) * hd; return mix(c, C('#17120f'), mask * .92)
@@ -70,7 +70,7 @@ def plumage(S):
     def quill(p, d, n, l, w, var, c, **k): out0.append(dict(p=p, d=d, n=n, l=l * r.uniform(.95, 1.05), w=w, var=var, c=np.array(c) * r.uniform(.85, 1.15), c2=np.array(k.pop('c2', c)) * r.uniform(.85, 1.15), **k))
     e, w, f = np.array(EL), np.array(WR), np.array(FING['fing2'][-1])
     # wing: secondaries on the ulna, primaries on the second finger, in three overlapping rows; folded they lie back along the flank
-    for row, (L, W, x0, tone) in enumerate(((1.0, .20, .030, '#4a3426'), (.56, .17, .052, '#6d4a30'), (.32, .14, .068, '#94663f'))):
+    for row, (L, W, x0, tone) in enumerate(((1.0, .20, .030, '#4a3426'), (.56, .17, .052, '#6d4a30'), (.32, .14, .068, '#83603f'))):
         for i, t in enumerate(np.linspace(.06, 1, 11 - row)):
             p = mix(e, w, t) + V3(x0, .0, -.02); d = V3(.10 + .08 * t, mix(-.10, -.34, t), -1); quill(p, d, (1, .12, .10), L * mix(.80, 1.12, t), W, r.integers(0, 3) if row < 2 else 3, K(tone, .8), c2=K(tone, 1.2), curve=-.05, bone='forearm_l')
         for i, t in enumerate(np.linspace(.08, 1, 10 - row)):
@@ -83,7 +83,7 @@ def plumage(S):
         if c.get('bone', '').endswith('_') and c['bone'].startswith('tail'): c['bone'] = c['bone'][:-1]
     # crest: erectile feathers over crown and nape
     with S.at(HEAD, PITCH):
-        for i in range(13): t = i / 12; z = mix(.26, -.12, t); x = .016 + .055 * abs(math.sin(i * 1.9)); p = S.pt((x, .118 - .05 * x / .07 - .06 * t * t, z)); R = rot(PITCH); quill(p, R @ V3(.12 + x * 2.2, .62 + .25 * t, -1), R @ V3(.25 + x * 3, 1, .55), mix(.16, .34, math.sin(t * 2.6)), .085, 3 if i % 3 else 1, K('#6e4024', 1.), c2=K('#2a1712', 1.), curve=-.12, bone='head')
+        for i in range(13): t = i / 12; z = mix(.26, -.12, t); x = .016 + .055 * abs(math.sin(i * 1.9)); p = S.pt((x, .118 - .05 * x / .07 - .06 * t * t, z)); R = rot(PITCH); quill(p, R @ V3(.12 + x * 2.2, .62 + .25 * t, -1), R @ V3(.25 + x * 3, 1, .55), mix(.13, .25, math.sin(t * 2.6)), .060, 4 if i % 3 else 6, K('#6e4024', 1.), c2=K('#2a1712', 1.), curve=-.12, bone='head')
     feathers(S, out0, lod=0, segs=4); out1 = [dict(c, w=c['w'] * 1.5) for i, c in enumerate(out0) if i % 2 == 0]; feathers(S, out1, lod=1, segs=1)
     # coat
     def flow(p):
@@ -93,14 +93,14 @@ def plumage(S):
         if x > .36 and z > .95: return V3(0, -.45, -1)
         return V3(0, -.16, -1)
     def size(P):
-        P = np.atleast_2d(P); q = (P - np.array(HEAD)) @ rot(PITCH); s = np.full(len(P), .051); s = np.where(P[:, 2] < -1.6, .042, s); s = np.where((P[:, 1] > 3.0), .041, s); s = np.where((P[:, 1] > 3.45) & (q[:, 2] > -.1), .031, s); return np.where((P[:, 1] < 1.5) & (P[:, 2] < 1.0), .042, s)
+        P = np.atleast_2d(P); q = (P - np.array(HEAD)) @ rot(PITCH); s = np.full(len(P), .040); s = np.where(P[:, 2] < -1.6, .038, s); s = np.where((P[:, 1] > 3.0), .036, s); s = np.where((P[:, 1] > 3.45) & (q[:, 2] > -.1), .031, s); return np.where((P[:, 1] < 1.5) & (P[:, 2] < 1.0), .038, s)
     def keep(P, N):
         q = (P - np.array(HEAD)) @ rot(PITCH); on_head = (P[:, 1] > 3.35) & (q[:, 2] > .0); ey = np.linalg.norm(q - (.12, .04, .22), axis=1) < .135; ok = np.where(on_head, (q[:, 2] < .40 - .25 * np.clip(-q[:, 1], 0, 1)) & ~ey & (q[:, 1] > -.17), True)
         hand = (P[:, 2] > 1.62) & (P[:, 1] < 2.12) & (P[:, 0] > .33); shank = (P[:, 1] < 1.02) & (P[:, 2] < .9); return ok & ~hand & ~shank & ~((P[:, 2] < -4.9)) & (S_jaw.eval(P, 'jaw') > .03)
     S_jaw = Sculpt(); S_jaw.__dict__.update({**S.__dict__}); S_jaw.done()
     def card(p, n, r):
-        s = float(size(p)[0]) / .051; d = flow(p) + r.normal(0, .17, 3); d = unit(d - n * (d @ n)); q = (p - np.array(HEAD)) @ rot(PITCH); hd = p[1] > 3.45; l = s * r.uniform(.26, .36) * (.72 if hd else 1.); lift = r.uniform(.10, .22) * (.7 if hd else 1.)
-        c = lin(coat(p[None], n[None])[0]) * r.uniform(.90, 1.10) * 1.18; return dict(p=p - n * .014 * s, d=unit(d + n * lift), n=unit(n - d * lift), l=l, w=s * r.uniform(.135, .185), var=int(r.choice([4, 4, 5, 5, 6, 7])), c=c * .92, c2=c * 1.04, curve=-.16, N=n)
+        s = float(size(p)[0]) / .040; d = flow(p) + r.normal(0, .10, 3); d = unit(d - n * (d @ n)); q = (p - np.array(HEAD)) @ rot(PITCH); hd = p[1] > 3.45; l = s * r.uniform(.24, .33) * (.70 if hd else 1.); lift = r.uniform(.03, .10)
+        c = lin(coat(p[None], n[None])[0]) * r.uniform(.96, 1.04) * 1.12; return dict(p=p - n * .003 * s, d=unit(d + n * lift), n=unit(n - d * lift), l=l, w=s * r.uniform(.095, .135), var=int(r.choice([4, 7, 7, 7])), c=c * .94, c2=c * 1.03, curve=-.12, N=n)
     feathers(S, tufts(S, size, card, keep, h=.045, tries=7), lod=0, segs=1, sides=1)
 
 TZ = [-.75, -1.3, -1.9, -2.5, -3.1, -3.7, -4.3, -4.85]
@@ -126,9 +126,11 @@ UV = [('tail', [f'tail{i}' for i in range(1, 9)], None, .7), ('trunk', ['hips', 
 
 def paint(T):
     d = skin(T, '#4a3a30', '#8c7460', '#b9a58c', scale=.020, wrinkle=1., feature=.3, mud='#6b563f', mud_height=.16, claw=('#15110f', '#4a3d33'), iris=('#d9902a', '#7a3208'), pupil=.27, rough=.60); c = d['color']; P = T.P
-    fz = coat(P, T.N); k = T.noise(11, 4, stretch=(1.6, 1.6, .28), seed=3) + .5 * T.noise(26, 3, stretch=(1.4, 1.4, .22)); q = (P - F32(HEAD)) @ F32(rot(PITCH)); q[:, 0] = np.abs(q[:, 0]); y = P[:, 1]; head = T.region('head', 'jaw')
+    fz = coat(P, T.N); k = .5 * T.noise(11, 4, stretch=(1.6, 1.6, .22), seed=3) + .7 * T.noise(34, 3, stretch=(1.4, 1.4, .14)); q = (P - F32(HEAD)) @ F32(rot(PITCH)); q[:, 0] = np.abs(q[:, 0]); y = P[:, 1]; head = T.region('head', 'jaw')
     bare = np.clip(step(.40, .52, q[:, 2] + .03 * k) * head + step(1.04, .86, y + .05 * k) * (P[:, 2] < 1) + T.region('hand') * step(1.95, 1.78, y), 0, 1); f = (1 - bare) * T.skin * (1 - T.mouth)      # scaly: snout, shanks, feet, fingers
-    c[:] = mix(c, fz * (.66 + .34 * k)[:, None], f); d['height'] = mix(d['height'], .014 * k, f); d['rough'] = mix(d['rough'], .82, f)
+    c[:] = mix(c, fz * (.84 + .22 * k)[:, None], f)                # as light as the tufts, or they stand out as patches
+    d['height'] = mix(d['height'], .014 * k, f); d['rough'] = mix(d['rough'], .82, f)
+    c[:] = mix(c, c * F32([.62, .56, .52]), np.clip(step(1.10, .9, y) * (P[:, 2] < 1) + T.region('hand', 'forearm') * .8, 0, 1) * T.skin)        # horn-brown shanks, toes and hands
     # snout: greyish skin, dark ridge, faint blue-grey flush round the eye
     sn = step(.40, .52, q[:, 2]) * head * T.skin * (1 - T.mouth); c[:] = mix(c, mix(np.tile(rgb('#a08e7c'), (len(P), 1)), rgb('#2e2724'), step(-.03, .02, q[:, 1] - np.interp(q[:, 2], [.4, .7, 1.05], [.02, -.035, -.02]) + .02 * k)) * (1 + .3 * T.noise(16, 3))[:, None], sn * .8)
     ring = step(.105, .07, np.linalg.norm(q - F32([.12, .04, .215]), axis=1)) * T.skin * head; c[:] = mix(c, rgb('#3e4a50') * (1 + .4 * T.noise(30, 3))[:, None], ring * .75); c[:] = mix(c, c * .15, step(.006, -.002, T.dist('nostril', False)) * T.skin); d['height'] *= step(-.006, .022, T.dist('almond', False))

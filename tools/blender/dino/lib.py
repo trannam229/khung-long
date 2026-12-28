@@ -515,8 +515,9 @@ class Texels:
         A = np.stack([t, B, N], 2); v = np.linalg.solve(A + np.eye(3, dtype=np.float32) * 1e-5, n[..., None])[..., 0]; v[:, 2] = np.maximum(v[:, 2], .05); return unit(v) * .5 + .5
 
 def skin(T, back, flank, belly, pattern=None, pattern_color=None, scale=.03, amp=1., wrinkle=1., feature=.5, mud='#5a4836', mud_height=.5, crack=.3,
-         mouth_color='#9c4f4a', claw=('#2a2320', '#7d6f5c'), tooth=('#e6dcc0', '#8a6a3c'), iris=('#b8781f', '#4a2408'), pupil=.22, slit=0., rough=.62, mouth_edge=.012):
-    """Reptile skin for every material id. pattern: (n,) 0..1. Colours '#rrggbb' or (n,3) arrays in sRGB. Edit the returned dict afterwards for species marks."""
+         mouth_color='#9c4f4a', claw=('#2a2320', '#7d6f5c'), tooth=('#e6dcc0', '#8a6a3c'), iris=('#b8781f', '#4a2408'), pupil=.22, slit=0., rough=.62, mouth_edge=.012, grain=.45, form=.30):
+    """Reptile skin for every material id. pattern: (n,) 0..1. Colours '#rrggbb' or (n,3) arrays in sRGB. Edit the returned dict afterwards for species marks.
+    grain: how much single scales, dirt and blotches change the colour (1 = heavy; relief comes from the normal map, too much grain reads as bark from ten metres away). form: muscles lighter, hollows between them darker."""
     C = lambda c: rgb(c) if isinstance(c, str) else c; n = len(T.P); up = T.up; warp = T.noise(1.3 / (scale * 30), 4); fine = T.noise(3 / scale, 3)
     # height ---------------------------------------------------------
     d1, e1, i1 = T.cells(scale, warp=.5); d2, e2, i2 = T.cells(scale * 1.8, warp=.4); d0, e0, i0 = T.cells(scale * .55, warp=.3); joint = T.joint
@@ -529,9 +530,9 @@ def skin(T, back, flank, belly, pattern=None, pattern_color=None, scale=.03, amp
     # colour ---------------------------------------------------------
     shade = up + warp * .55; col = mix(mix(np.tile(C(belly), (n, 1)) if isinstance(belly, str) else belly, C(flank), step(-.65, .0, shade)), C(back), step(.15, .85, shade))
     if pattern is not None: col = mix(col, C(pattern_color) if pattern_color is not None else C(back) * .5, np.clip(pattern, 0, 1))
-    patch = T.noise(.35 / (scale * 6), 4, seed=5); col = col * (1 + .28 * patch + .22 * (cid - .5) + .10 * fine)[:, None]; hue = T.noise(.12 / (scale * 6), 3, seed=9); col = col * (1 + hue[:, None] * F32([.16, .0, -.18]))
+    patch = T.noise(.35 / (scale * 6), 4, seed=5); col = col * (1 + grain * (.34 * patch + .26 * (cid - .5) + .10 * fine))[:, None]; hue = T.noise(.12 / (scale * 6), 3, seed=9); col = col * (1 + hue[:, None] * F32([.10, .0, -.12]))
     cav = np.clip(1 - sc, 0, 1); c1, c2 = T.curv(scale * 1.2), T.curv(scale * 5); T.c1, T.c2 = c1, c2
-    dirt = np.clip(.45 * cav + .75 * np.clip(fold, 0, 1) + .6 * crack * net + .6 * np.clip(-c1, 0, 1) + .35 * np.clip(-c2, 0, 1), 0, 1); col = col * (1 - .62 * dirt)[:, None]; wear = np.clip(c1 * .5 + c2 * .4 + feat * .12, 0, 1); col = mix(col, col * 1.22 + .035, wear * .55)
+    dirt = np.clip(.45 * cav + .75 * np.clip(fold, 0, 1) + .6 * crack * net + .6 * np.clip(-c1, 0, 1) + .35 * np.clip(-c2, 0, 1), 0, 1); col = col * (1 - (.20 + .42 * grain) * dirt)[:, None]; T.form = np.clip(1.2 * (2.6 * c2 - T.curv(scale * 13)), -1, 1); col = col * (1 + form * T.form)[:, None]; wear = np.clip(c1 * .5 + c2 * .4 + feat * .12, 0, 1); col = mix(col, col * 1.22 + .035, wear * .55)
     rg = rough + .16 * cav + .12 * fold - .10 * wear + .08 * rough_noise
     y = T.P[:, 1]; m = step(1, .1, y / mud_height + T.noise(2.5 / mud_height, 4, seed=4) * .9) * .85 if mud_height else np.zeros(n, np.float32); col = mix(col, C(mud) * (1 + .3 * rough_noise)[:, None], m); rg = mix(rg, .88, m); h = h + m * scale * .12 * T.noise(1.5 / scale, 3, seed=6)
     # mouth lining ---------------------------------------------------

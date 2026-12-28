@@ -3,7 +3,7 @@ import _soar as so
 from _soar import *
 from mount import META, VOXEL, VOXEL1, SHADOW_LOD1, TEXEL_PUSH, AO, DETAIL, MASK, GLOW
 
-AN = Flyer((.30, .43, .50, .75, .60, .40, .19), 1.30, .03, 1., .55, -2.)
+AN = Flyer((.30, .43, .50, .75, .60, .40, .19), 1.30, .03, 1., -2.)
 AN.EYE = V3(.047, .028, .085)
 META = dict(META, span=round(2 * AN.P4[0] * AN.k, 1), headSize=1.05); TRIS = (17000, 3000)
 KEEL = [(.36, .026), (.42, .046), (.49, .072), (.56, .084), (.63, .078), (.690, .054), (.730, .016), (.735, -.02), (.55, -.030), (.36, -.010)]
@@ -35,14 +35,14 @@ def head(S, a):
                 S.horn([(x * .84, -.012, z, r), (x + .005, -.006 + l * .5, z + .006, r * .78), (x + .003, -.006 + l, z + .004, .0008)], TOOTH, 'jaw', seg=6, rings=5)
         eye(S, a.EYE, .0170, unit(V3(.90, .12, .32)))
 
-globals().update(so.setup(AN, dict(membrane='#565b5e', arm='#1f2428', edge='#33393e', vein='#3a2a2c', back='#2b3238', flank='#6d7478', belly='#d8d4c8', pattern='#171c20', crest='#38424a', crest2='#20272c', beak='#857a66', beak_tip='#5c5447', fuzz='#2d343a', fuzz_tip='#7d868b'), head, lambda u: 1 - .36 * float(step(.06, .34, u))))
+globals().update(so.setup(AN, dict(membrane='#6f6e69', arm='#454847', edge='#4d504f', vein='#5e3f3b', back='#3d4448', flank='#757a78', belly='#cfc7b5', pattern='#2f363a', crest='#454847', crest2='#3a4246', beak='#c2b18a', beak_tip='#94855f'), head, lambda u: 1 - .36 * float(step(.06, .34, u))))
 FACE = (AN.s(AN.HEAD) + (0, .02, .45), .85)
 sculpt, rig, clips = lambda S: so.sculpt(S, AN), mt.rig, so.clips
 def paint(T):
     a = AN; d, P, q, qj, H, J, tint = so.base_paint(T, a); n = T.noise(9, 4)
     neck = T.region('neck1', 'neck2', 'neck3', 'neck4', 'throat')
-    pale = np.clip(neck + H * step(.10, -.02, q[:, 2]), 0, 1) * step(a.nz(.30), a.nz(.44), P[:, 2] + .05 * n - .05 * T.up); tint('#b5ad9a', pale * .93)
-    cap = H * step(-.03, .03, q[:, 1] + .010 * n) * step(.36, .22, q[:, 2]); tint('#252c32', cap * .9)                                 # dark cap over the eyes, like a tern
+    pale = np.clip(neck + H * step(.10, -.02, q[:, 2]), 0, 1) * step(a.nz(.30), a.nz(.44), P[:, 2] + .05 * n - .05 * T.up); tint('#c3baa6', pale * .9)
+    cap = H * step(-.03, .03, q[:, 1] + .010 * n) * step(.36, .22, q[:, 2]); tint('#363e43', cap * .9)                                 # dark cap over the eyes, like a tern
     k1 = H * step(.0, .016, q[:, 1] - top(q[:, 2]) + .006 * n) * step(.34, .40, q[:, 2]); k2 = J * step(-.036, -.050, qj[:, 1] + .005 * n) * step(.32, .38, qj[:, 2]); k = np.clip(k1 + k2, 0, 1)
-    gl = T.noise(38, 4); rim = np.clip(step(.055, .10, q[:, 1]) * k1 + step(-.066, -.090, qj[:, 1]) * k2, 0, 1); col = mix(np.tile(rgb('#a84a14'), (len(P), 1)), rgb('#6d2409'), np.clip(rim * .7 + step(.15, .6, gl) * .4, 0, 1)); tint(col * (1 + .25 * gl)[:, None], k * .95, .35); d['rough'][:] = mix(d['rough'], .48, k * T.skin)
-    m = T.mat == FUZZ; w = m * step(a.nz(.28), a.nz(.40), P[:, 2]); d['color'][:] = mix(d['color'], rgb('#a59d8b'), w * .85); return d
+    gl = T.noise(38, 4); rim = np.clip(step(.055, .10, q[:, 1]) * k1 + step(-.066, -.090, qj[:, 1]) * k2, 0, 1); col = mix(np.tile(rgb('#d0662a'), (len(P), 1)), rgb('#9a3a16'), np.clip(rim * .7 + step(.15, .6, gl) * .4, 0, 1)); tint(col * (1 + .25 * gl)[:, None], k * .95, .35); d['rough'][:] = mix(d['rough'], .48, k * T.skin)
+    m = T.mat == FUZZ; w = m * step(a.nz(.20), a.nz(.36), P[:, 2]); d['color'][:] = mix(d['color'], rgb('#b5ac99'), w * .85); return d

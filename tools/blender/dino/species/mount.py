@@ -4,7 +4,7 @@ The rider's eye is EYE = R0; positions of tack and hands are given relative to i
 from pteranodon import *
 import pteranodon as pt
 
-AN = Anatomy(k=1.5, back=1.3, neck=1.1, fat=1.18, leg=1.7, y=1.02, sweep=5, fray=1.)
+AN = Anatomy(k=1.5, back=1.3, neck=1.1, fat=1.18, leg=1.7, y=1.02, sweep=5)
 R0 = V3(0, 2.31, -1.00)
 META = dict(length=3.2, height=2.4, span=9.0, gait='flyer', headSize=1.1, detailNormal=.5, wet=0)
 VOXEL, VOXEL1, TRIS = .0065, .02, (38000, 3000)
@@ -23,8 +23,8 @@ FINGER = [(-.0385, .0141, 1.), (-.0126, .0145, 1.05), (.0131, .0140, 1.), (.0374
 
 def sculpt(S):
     a = AN
-    with S.at(scale=a.k): trunk(S, a); leg(S, a); arm(S, a); head(S, a); details(S, a, 9); membranes(S, a, 64, 18)
-    # coat only where it frames the saddle: shoulders, breast and the first third of the neck; the ridge of the neck stays scaly
+    with S.at(scale=a.k): trunk(S, a); leg(S, a); arm(S, a); head(S, a); details(S, a); membranes(S, a, 64, 18)
+    # loose hairs only where they frame the saddle: shoulders, breast and the first third of the neck
     hair(S, a, 2600, length=(.022, .046), width=.0013, zone=lambda P, N: step(a.nz(.62), a.nz(.18), P[:, 2]) * step(.80, .35, N[:, 1]) * step(a.z(-.60), a.z(-.40), P[:, 2]) + .02)
 
 def rig(K):
@@ -33,17 +33,14 @@ def rig(K):
     K.bone('thumb_l', 'hand_l', hand(-.026, -.070, .022))
 def rig_animal(K): pt.rig(K, AN)
 
-PAL = dict(PALETTE, membrane='#594a40', arm='#362b26', edge='#4a3e35', back='#40372d', flank='#7a634c', belly='#bfa884', pattern='#2a231d', crest='#a34c28', crest2='#33211c', fuzz='#4c3b2c', fuzz_tip='#a08460')
+PAL = PALETTE
 def paint(T):
     import mount_gear as g
-    d = pt.paint(T, AN, PAL, scale=.0100, fuzz=.75); c, h = d['color'], d['height']; k = AN.k; z = T.P[:, 2] / k
-    # the ridge of back and neck keeps its scales, larger and paler towards the midline
-    rid = T.coat * step(.55, .85, T.up) * T.skin; ds, de, di = T.cells(.017, warp=.35); dome = step(0, .16, de) * (.55 + .45 * ds); col = rgb('#6a5a48') * (.62 + .45 * dome + .30 * (di - .5) + .35 * T.noise(3, 4))[:, None]; col = mix(col, rgb('#2f2821'), step(.1, .6, T.noise(5, 4, seed=3)) * .55)
-    c[:] = mix(c, col, rid * .92); h[:] = mix(h, .0030 * dome + .0012 * T.noise(30, 3), rid); d['rough'][:] = mix(d['rough'], .72 - .18 * dome, rid)
+    d = pt.paint(T, AN, PAL, scale=.0100); c, h = d['color'], d['height']
     # contact with the tack: shade and flattened hair
     G = Sculpt(); g.sculpt(G, field_only=True); G.done(); occ = step(.055, .0, G.eval(T.P + T.N * .012)) * T.skin
     for L, w in g.strap_lines(): q, _ = g.along(L, T.P, w + .03); occ = np.maximum(occ, step(w + .022, w - .004, q))
-    c[:] = c * (1 - .62 * occ)[:, None]; m = T.mat != MEMBRANE; h[:] = np.where(m, h * (1 - .7 * step(.5, 1, occ)), h); return d
+    c[:] = c * (1 - .22 * occ)[:, None]; m = T.mat != MEMBRANE; h[:] = np.where(m, h * (1 - .6 * step(.5, 1, occ)), h); return d      # light: in the garden the animal stands without tack
 
 # ---------------------------------------------------------------- motion
 def clips(A):
@@ -65,12 +62,12 @@ def clips(A):
     def feet(p, dz, dy, pitch=0., toe=0.):
         for i, l in enumerate(A.legs.values()): plant(p, l, dz=dz + (.10 if i else 0), dy=dy + .02 - l.ball[1], pitch=pitch, toe=toe, dx=(.24 - abs(l.ball[0])) * np.sign(l.ball[0]))
     def idle(p, t):
-        br = wave(t, 0, 2); shut(p, a, 1 + wave(t, .1, 2)); body(p, .006 * br, 0, -5 + .4 * br, .6 * wave(t, .1)); p.scale('ribs', 1 + .03 * br, 1 + .012 * br, 1); p.scale('throat', 1 + .04 * wave(t, .1, 4)); look = 26 * pulse(t, .10, .22, .40, .52) - 22 * pulse(t, .56, .68, .84, .95)
-        p.rot('neck1', -7); p.rot('neck2', -4, look * .3); p.rot('neck3', 6, look * .3); p.rot('neck4', 8, look * .2); p.rot('head', 4 + 5 * pulse(t, .26, .3, .34, .4), look * .3, -look * .15)
-        for w in (wl, wr): hand_on(p, w, X0, Y0, .28, 6)
+        br = wave(t, 0, 2); shut(p, a, 1 + wave(t, .1, 2)); body(p, -.06 + .006 * br, 0, -9 + .4 * br, .6 * wave(t, .1)); p.scale('ribs', 1 + .03 * br, 1 + .012 * br, 1); p.scale('throat', 1 + .04 * wave(t, .1, 4)); look = 26 * pulse(t, .10, .22, .40, .52) - 22 * pulse(t, .56, .68, .84, .95)
+        p.rot('neck1', -16); p.rot('neck2', -8, look * .3); p.rot('neck3', 10, look * .3); p.rot('neck4', 14, look * .2); p.rot('head', 12 + 5 * pulse(t, .26, .3, .34, .4), look * .3, -look * .15)
+        for w in (wl, wr): hand_on(p, w, X0, Y0, .30, 8, rise=1.5)
         feet(p, .35 - s_(a.B)[2] + s_(a.H)[2], 0.); rider(p, .006 * br)
     # gallop: both hands strike nearly together, vault over the metacarpals, hind feet land under the belly. One stride = 5.2 m (the game bobs the camera at speed / 5.2)
-    V, STR = 14.5, 5.2; T_ = STR / V; DF, DH = .29, .20; LF, LH = STR * DF, STR * DH; ZF, ZH, LEAN = .14, -.84, 34
+    V, STR = 14.5, 5.2; T_ = STR / V; DF, DH = .29, .20; LF, LH = STR * DF, STR * DH; ZF, ZH, LEAN = .11, -.84, 31
     A.meta['runSpeed'] = V
     def cyc(q, duty, L, lift):
         """Contact point offset along the ground: linear in stance, eased return with lift in the air. -> z, y, share of swing"""

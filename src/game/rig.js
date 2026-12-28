@@ -1,4 +1,4 @@
-// Rider's view: places the mount under the camera and gives both of them weight.
+// Rider's view: places the mount under the camera and gives both of them weight. While a skill is on, the camera leaves the saddle and films the whole animal.
 import * as THREE from 'three';
 import { clamp, damp, lerp } from './physics.js';
 
@@ -12,6 +12,7 @@ export function createRig(scene, camera, sun) {
   });
   let pov = new THREE.Vector3(); const povs = new Map(), eye = new THREE.Vector3(), e = new THREE.Euler(0, 0, 0, 'YXZ'), qm = new THREE.Quaternion(), off = new THREE.Vector3(), st = { bank: 0, pitch: 0, flap: 0, lean: 0 };
   let povY = 0, rise = 0, reach = 0, fresh = 0; // reach: height the head of a mount that carries the rider there has gained or lost, fresh: frames since the ride was put somewhere else
+  let shot = 0, out = 0, from = 1, round = 0; const cam = new THREE.Vector3(), aimAt = new THREE.Vector3(), qo = new THREE.Quaternion(), look4 = new THREE.Matrix4(), UP = new THREE.Vector3(0, 1, 0); // shot: seconds left outside, out: 0..1 on the way there, from: side it looks from
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0.35 : 1;
   let clip = '', yaw = null, fly = 0, trauma = 0, fov = 68, bobY = 0, roll = 0, pitch = 0, dip = 0, dipV = 0, beats = 0, idle = 0, effort = 0, wing = 0, lastAge = 9, rollV = 0, pitchV = 0, sag = 0, lastVy = 0, surge = 0, lastSpeed = 0, t = 0;
   const rig = {
@@ -25,8 +26,10 @@ export function createRig(scene, camera, sun) {
       pov = povs.get(m); if (!swoop) povY = pov.y;
     },
     drop(m) { povs.delete(m); },
+    /** Films the mount from outside for this many seconds. Whoever asked for less motion stays in the saddle. */
+    film(secs, side) { if (reduced < 1) return; if (!shot && !out) { from = side; round = 0; } shot = Math.max(shot, secs); }, cut() { shot = 0; }, get filmed() { return out; },
     shake(a) { trauma = Math.min(1, trauma + a); },
-    snap() { yaw = null; dip = dipV = rollV = pitchV = sag = beats = fresh = 0; clip = ''; },
+    snap() { yaw = null; dip = dipV = rollV = pitchV = sag = beats = fresh = shot = out = 0; clip = ''; },
     kick(v) { dipV += v; }, // + down, - up
     update(p, inp, env, dt) {
       t += dt;
@@ -70,6 +73,15 @@ export function createRig(scene, camera, sun) {
       e.set(lerp(terrain * 1.6 + p.pitch * 0.9, p.pitch * 0.85, fly) - surge - gallopPitch * 1.6, yaw - p.steer * 0.035, lerp(p.bank * 0.7, p.bank * 0.8, fly));
       qm.setFromEuler(e); holder.quaternion.copy(qm);
       off.copy(pov); off.y += rise * rise * 7; off.z -= rise * rise * 5; off.y += dip * 0.25 - bobY * 0.55 + p.duck * 0.12; off.applyQuaternion(qm); holder.position.copy(eye).sub(off);
+      shot = Math.max(0, shot - dt); out = clamp(out + (shot > 0 ? dt / 0.42 : -dt / 0.5), 0, 1); const k = out * out * (3 - 2 * out); mount.film = k;
+      if (k > 0) {
+        if (!air) { holder.position.y = lerp(holder.position.y, p.y, k); holder.quaternion.slerp(qo.setFromEuler(e.set(Math.atan(clamp(env.groundY(env.cx(p.s + 5) + p.u, -p.s - 5) - p.ground, -3, 3) / 5) * 0.8, yaw, 0)), k); } // feet on the ground, whatever the head was doing
+        round += dt; const L = mount.meta.length, H = mount.meta.height, a = (0.86 + 0.09 * Math.min(round, 5)) * from, D = Math.max(6, L * 0.6 + 4, H * 2), half = env.corridor(clamp(p.s, 0, env.length)).half, cs = Math.cos(yaw), sn = Math.sin(yaw), mid = air ? 0 : H * 0.5;
+        const u = clamp(p.u + D * Math.sin(a), -half - 4, half + 4) - p.u, b = Math.sqrt(Math.max(D * D * 0.3, D * D - u * u)); cam.set(x + u * cs + b * sn, 0, -p.s - u * sn + b * cs);
+        cam.y = Math.max(holder.position.y + mid + D * 0.27 + (air ? 0.6 : 0), env.groundY(cam.x, cam.z) + 1.1, env.waterY == null ? -1e9 : env.waterY + 0.8); if (env.surfaceY != null) cam.y = Math.min(cam.y, env.surfaceY - 1);
+        aimAt.set(x - sn * L * 0.42, holder.position.y + mid * 0.95, -p.s - cs * L * 0.42); look4.lookAt(cam, aimAt, UP); qo.setFromRotationMatrix(look4).multiply(qm.setFromEuler(e.set(sh * 0.035 * Math.sin(t * 47), sh * 0.03 * Math.sin(t * 39 + 1), sh * 0.05 * Math.sin(t * 43 + 2))));
+        camera.position.lerp(cam, k); camera.position.y += Math.sin(Math.PI * k) * 0.9; camera.quaternion.slerp(qo, k); if (camera.fov !== lerp(fov, 58, k)) { camera.fov = lerp(fov, 58, k); camera.updateProjectionMatrix(); } camera.updateMatrixWorld();
+      }
       holder.updateMatrixWorld(true);
 
       // Clips

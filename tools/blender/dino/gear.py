@@ -28,7 +28,7 @@ RIDES = dict(
     ankylosaurus=dict(at=.72, tilt=0, rise=.10, eye=(.03, -.05), wide=.030, depth=(.60, .22), girth=[(.18, 36), (.16, 90), (.15, 180)], breast=[(.85, 40), (1.22, 90), (1.35, 180)], collar=None, nose=[(2.74, 0), (2.72, 60), (2.68, 100)], pose=dict(neck1=(-3,), neck2=(-3,), head=(-6,))),
     spinosaurus=dict(at=3.66, tilt=0, bone='spine3', skip=('sail', 'nspine'), rise=.08, eye=(-.04, -.02), wide=.034, depth=(.45, .24), girth=[(3.05, 44), (2.75, 90), (2.45, 180)], breast=[(3.62, 46), (3.55, 90), (3.35, 180)], collar=None, nose=[(5.10, 0), (5.08, 60), (5.04, 104)], pose=dict(neck3=(2,), neck4=(2,), head=(2,))),
     ophthalmosaurus=dict(ride=1.5, at=1.45, tilt=0, skip=('dorsal',), lift=.035, rise=.06, eye=(.03, -.03), wide=.026, depth=(.58, .12), girth=[(.80, 42), (.78, 90), (.76, 180)], breast=None, collar=[(1.98, 0), (1.98, 90), (1.96, 180)], nose=[(2.86, 0), (2.85, 60), (2.83, 100)], pose=dict(neck1=(-3,), head=(-8,))),
-    archelon=dict(ride=1.35, at=1.02, tilt=0, rise=.04, eye=(.03, -.03), wide=.028, depth=(.55, .20), girth=[(.55, 26), (.50, 55), (.48, 92)], breast=None, collar=None, nose=[(2.42, 0), (2.42, 60), (2.40, 96)], pose=dict(neck1=(-14,), neck2=(-10,), head=(16,))),
+    archelon=dict(ride=1.35, at=1.02, tilt=0, rise=.04, eye=(.03, -.03), wide=.028, depth=(.55, .20), girth=[(.55, 26), (.50, 55), (.48, 92)], breast=None, collar=None, nose=[(2.65, 0), (2.65, 60), (2.63, 96)], pose=dict(neck1=(-14,), neck2=(-10,), head=(16,))),
     mosasaurus=dict(at=3.05, tilt=0, rise=.06, eye=(.02, -.05), wide=.034, depth=(.50, .28), girth=[(2.3, 38), (2.28, 80), (2.25, 112)], breast=[(2.9, 40), (3.2, 90), (3.3, 180)], collar=None, nose=[(5.05, 0), (5.03, 60), (5.0, 100)], pose=dict(neck2=(-3,), head=(-7,))),
 )
 

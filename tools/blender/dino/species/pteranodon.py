@@ -10,10 +10,13 @@ def lerp_path(P, n):
     """n points at equal arc length along a polyline."""
     P = np.array(P, float); t = np.r_[0, np.cumsum(np.linalg.norm(np.diff(P, axis=0), axis=1))]; x = np.linspace(0, t[-1], n); return np.stack([np.interp(x, t, P[:, i]) for i in range(3)], 1)
 
+def frame(d, n): x = unit(d); z = unit(np.cross(x, n)); return np.stack([x, np.cross(z, x), z], 1)
+UPV = V3(0, 1, 0)
+TRAIL = [V3(.30, -.26, -.92), V3(.10, -.06, -1), V3(.06, .02, -1)]      # thigh, shin, foot in flight: knee down, sole up
 class Anatomy:
     """All joints in unscaled metres (sculpt inside S.at(scale=k)); s(p) scales to model space."""
-    def __init__(a, k=1., back=1., neck=1., fat=1., leg=1., y=1.10, sweep=0., fray=.7):
-        a.k, a.back, a.nk, a.fat, a.leg_k, a.y, a.fray = k, back, neck, fat, leg, y, fray; z = a.z; Y = y - 1.10
+    def __init__(a, k=1., back=1., neck=1., fat=1., leg=1., y=1.10, sweep=0.):
+        a.k, a.back, a.nk, a.fat, a.leg_k, a.y = k, back, neck, fat, leg, y; z = a.z; Y = y - 1.10
         a.S = V3(.135, y, 0); up = V3(0, .02, 0); fwd = lambda x, y_, z_: ry(-sweep) @ unit(V3(x, y_, z_))
         a.E = a.S + .26 * fwd(.93, .20, -.12); a.W = a.E + .37 * fwd(.80, .03, .60); a.M = a.W + .60 * fwd(.975, 0, .20)
         a.P1 = a.M + .68 * fwd(.985, .0, -.10); a.P2 = a.P1 + .53 * fwd(.95, 0, -.30); a.P3 = a.P2 + .35 * fwd(.87, 0, -.50); a.P4 = a.P3 + .18 * fwd(.76, 0, -.65)
@@ -23,7 +26,10 @@ class Anatomy:
         a.neck = [(0, y + .026, n(.24), .096, .084, .118), (0, y + .035, n(.36), .070, .066, .084), (0, y + .042, n(.52), .057, .057, .067), (0, y + .046, n(.68), .053, .053, .061), (0, y + .044, n(.82), .050, .050, .056), (0, y + .036, n(.94), .046, .046, .052)]
         a.neck = [(*r[:3], *[q * (1 + (fat - 1) * f) for q in r[3:]]) for r, f in zip(a.neck, (1., .9, .8, .7, .55, .4))]; a.nz = n
         a.HEAD, a.PITCH, a.OPEN = V3(0, y + .036, n(.95)), 7., 20.; a.JAW = V3(0, -.040, .005); a.EYE = V3(.0445, .020, .100)
-        a.H = V3(.078, y - .035, z(-.46)); a.Kn = a.H + .22 * leg * unit(V3(.42, -.62, .60)); a.A = a.Kn + .32 * leg * unit(V3(.03, -.76, -.64)); a.B = a.A + leg * V3(.006, -.060, .075); a.T = a.B + leg * V3(.008, -.012, .085)
+        a.H = V3(.078, y - .035, z(-.46)); a.Kn = a.H + .22 * leg * unit(V3(.36, -.92, .15)); a.A = a.Kn + .32 * leg * unit(V3(.04, -.72, -.69)); a.B = a.A + leg * V3(.006, -.060, .075); a.T = a.B + leg * V3(.008, -.012, .110)
+        X, a.aft = a.H, []                            # thigh and shin as trail_legs() holds them: rotation, new joint, rest joint
+        for d, p, q in zip(TRAIL, (a.H, a.Kn), (a.Kn, a.A)): r = frame(d, V3(1, 0, 0)) @ frame(q - p, V3(1, 0, 0)).T; a.aft.append((r, X, p)); X = X + r @ (q - p)
+        a.kneeT = mix(a.aft[1][1], X, .05)            # the wing skin ends here
     def z(a, z): return z * a.back if z < 0 else z
     def s(a, p): return np.array(p, float) * a.k
     def lead(a): return [a.S + (-.03, 0, .0), a.S, a.E, a.W, a.M, a.P1, a.P2, a.P3, a.P4]
@@ -56,25 +62,25 @@ def head(S, a):
 
 def arm(S, a):
     f = (0, 1, 0); S0, E, W, M = a.S, a.E, a.W, a.M; ue, uf, um = unit(E - S0), unit(W - E), unit(M - W); X = lambda p, q, t, d=(0, 0, 0): mix(p, q, t) + d
-    S.tube('humerus', [(*X(S0, E, -.35), .078, .070, .085), (*X(S0, E, .15), .066, .055, .062), (*X(S0, E, .6), .045, .040, .042), (*E, .040, .036, .036)], 'arm', .055, up=f)
-    S.muscle('deltoid', [X(S0, E, -.25, (-.02, .045, .03)), X(S0, E, .25, (0, .030, .030)), X(S0, E, .85, (0, .012, .018))], .040, 'arm', .035, up=f, tendon=.4)
-    S.muscle('biceps', [X(S0, E, .0, (0, -.03, .045)), X(S0, E, .55, (0, -.012, .036)), X(E, W, .15, (0, -.004, .016))], .030, 'arm', .03, up=f, tendon=.35); S.muscle('triceps', [X(S0, E, -.05, (0, .0, -.05)), X(S0, E, .5, (0, .004, -.032)), E + (0, .006, -.020)], .034, 'arm', .03, up=f, tendon=.4)
-    S.tube('radius', [(*E, .040, .035, .035), (*X(E, W, .25), .037, .032, .034), (*X(E, W, .7), .024, .023, .024), (*W, .027, .023, .024)], 'arm', .03, up=f)
-    S.muscle('extensor', [X(E, W, .0, (0, .012, .010)), X(E, W, .3, (0, .017, .010)), X(E, W, .85, (0, .008, .004))], .021, 'arm', .018, up=f, tendon=.3, belly=.35); S.muscle('flexor', [X(E, W, .02, (0, -.004, -.018)), X(E, W, .35, (0, -.004, -.016)), X(E, W, .9, (0, -.002, -.008))], .021, 'arm', .018, up=f, tendon=.3, belly=.35)
-    S.blob('elbow', E + (.002, .006, -.026), (.022, .018, .024), 'arm', .02); S.blob('carpus', W + (0, .004, .002), (.034, .027, .030), 'arm', .022)
-    S.tube('metacarpal', [(*W, .027, .023, .024), (*X(W, M, .15), .021, .018, .019), (*X(W, M, .6), .0165, .0155, .016), (*X(W, M, .93), .021, .019, .020), (*M, .026, .024, .025)], 'arm', .02, up=f)
-    S.tube('tendon', [(*X(W, M, .02, (0, .018, .012)), .005), (*X(W, M, .5, (0, .013, .008)), .0045), (*X(W, M, .95, (0, .018, .008)), .005)], 'arm', .010, up=f)
-    S.tube('pteroid', [(*(W + (-.005, .004, .02)), .012), (*(W + (-.09, .006, .075)), .0085), (*(W + (-.175, .006, .100)), .005)], 'arm', .012)
-    S.blob('knuckle', M + (.012, .002, -.004), (.026, .023, .026), 'arm', .018)
-    for i, (dx, l) in enumerate(((-.050, .052), (-.028, .060), (-.004, .066))):
-        b = M + (dx, -.006, .016); c = b + l * unit(V3(.10 * (i - 1), -.10, 1)); d = c + l * .62 * unit(V3(.10 * (i - 1), -.42, 1)); S.tube(f'digit{i}', [(*b, .0115), (*mix(b, c, .5), .0085), (*c, .0092), (*d, .0068)], 'digits', .009)
-        e = unit(d - c); S.horn([(*(d - e * .006), .0072), (*(d + e * .015 + (0, .002, 0)), .0058), (*(d + e * .030 + (0, -.007, 0)), .0033), (*(d + e * .037 + (0, -.019, 0)), .0006)], CLAW, 'digits_l', seg=6, rings=5)
-        for t in (0, 1): q = (b, c)[t]; S.blob('digit_joint', q + (0, .003, 0), .0105, 'digits', .006)
+    S.tube('humerus', [(*X(S0, E, -.35), .084, .076, .092), (*X(S0, E, .15), .078, .066, .078), (*X(S0, E, .6), .056, .050, .055), (*E, .046, .042, .043)], 'arm', .055, up=f)
+    S.muscle('deltoid', [X(S0, E, -.25, (-.02, .045, .03)), X(S0, E, .28, (0, .036, .040)), X(S0, E, .95, (0, .012, .022))], .052, 'arm', .04, up=f, tendon=.4); S.blob('crest_dp', X(S0, E, .30, (0, -.018, .058)), (.075, .040, .034), 'arm', .05)      # deltopectoral crest: the flight muscles end here
+    S.muscle('biceps', [X(S0, E, .0, (0, -.03, .050)), X(S0, E, .6, (0, -.012, .044)), X(E, W, .20, (0, -.004, .020))], .040, 'arm', .035, up=f, tendon=.35); S.muscle('triceps', [X(S0, E, -.05, (0, .0, -.05)), X(S0, E, .5, (0, .004, -.042)), E + (0, .006, -.024)], .045, 'arm', .035, up=f, tendon=.4)
+    S.tube('radius', [(*E, .046, .041, .043), (*X(E, W, .25), .046, .040, .044), (*X(E, W, .7), .032, .029, .031), (*W, .032, .027, .029)], 'arm', .03, up=f)
+    S.muscle('extensor', [X(E, W, .0, (0, .012, .012)), X(E, W, .3, (0, .022, .012)), X(E, W, .85, (0, .010, .005))], .028, 'arm', .02, up=f, tendon=.3, belly=.35); S.muscle('flexor', [X(E, W, .02, (0, -.004, -.018)), X(E, W, .35, (0, -.006, -.020)), X(E, W, .9, (0, -.002, -.009))], .029, 'arm', .02, up=f, tendon=.3, belly=.35)
+    S.blob('elbow', E + (.002, .006, -.028), (.026, .021, .028), 'arm', .025); S.blob('carpus', W + (0, .004, .002), (.040, .031, .035), 'arm', .024)
+    S.tube('metacarpal', [(*W, .032, .027, .029), (*X(W, M, .15), .028, .024, .026), (*X(W, M, .6), .0225, .0205, .022), (*X(W, M, .93), .027, .024, .026), (*M, .032, .029, .031)], 'arm', .02, up=f)
+    S.tube('tendon', [(*X(W, M, .02, (0, .021, .014)), .006), (*X(W, M, .5, (0, .018, .010)), .0055), (*X(W, M, .95, (0, .022, .010)), .006)], 'arm', .012, up=f)
+    S.tube('pteroid', [(*(W + (-.005, .004, .02)), .013), (*(W + (-.09, .006, .075)), .0095), (*(W + (-.175, .006, .100)), .006)], 'arm', .014)
+    S.blob('knuckle', M + (.012, .002, -.004), (.028, .025, .028), 'arm', .02)
+    for i, (dx, l) in enumerate(((-.056, .054), (-.030, .064), (-.002, .070))):
+        b = M + (dx, -.006, .018); c = b + l * unit(V3(.16 * (i - 1), -.10, 1)); d = c + l * .62 * unit(V3(.16 * (i - 1), -.42, 1)); S.tube(f'digit{i}', [(*b, .0140), (*mix(b, c, .5), .0105), (*c, .0118), (*d, .0088)], 'digits', .010)
+        e = unit(d - c); S.horn([(*(d - e * .006), .0092), (*(d + e * .022 + (0, .005, 0)), .0080), (*(d + e * .046 + (0, -.006, 0)), .0050), (*(d + e * .060 + (0, -.028, 0)), .0006)], CLAW, 'digits_l', seg=6, rings=5)
+        for t in (0, 1): q = (b, c)[t]; S.blob('digit_joint', q + (0, .003, 0), .0130, 'digits', .007)
     finger(S, a)
 
 def finger(S, a):
     """Wing finger: a slender tapering tube with swollen joints, outside the field so that it stays round at any voxel size."""
-    J = [a.M, a.P1, a.P2, a.P3, a.P4]; r = [.0215, .0170, .0125, .0082, .0030]; rows = []
+    J = [a.M, a.P1, a.P2, a.P3, a.P4]; r = [.0265, .0210, .0152, .0098, .0034]; rows = []
     for i in range(4):
         for t in (0, .06, .16, .5, .84, .94) if i < 3 else (0, .1, .5, 1.):
             q = r[i] + (r[i + 1] - r[i]) * t; q *= 1.22 if t in (0, .94) and i < 3 or t == 0 else 1.06 if t == .06 else .92 if t == .5 else 1; rows.append((*mix(J[i], J[i + 1], t), q * 1.12, q * .92))
@@ -91,49 +97,58 @@ def bone_mix(a, s, soft):
 WEB = {'wing1_l': 'web2_l', 'wing2_l': 'web2_l', 'wing3_l': 'web3_l', 'wing4_l': 'web4_l', 'wing5_l': 'web5_l', 'wing6_l': 'web6_l'}
 PRO = {'wing1_l': 'pro1_l', 'wing2_l': 'pro2_l'}      # skin ahead of elbow and forearm; web() draws it in, or it stands beside the rider's hands as a blade
 def trail(a, u):
-    """Free edge of the main membrane at share u of the arm's arc length: scalloped between the finger joints."""
-    s = u * a.arc()[-1]; X = [0, .30, .66, 1.26, 1.90, 2.30, 2.66, 2.88, a.arc()[-1]]; hz = a.z(-.575)
-    Z = [hz, hz + .055, a.z(-.52) + .085, -.350, -.325, -.268, -.182, -.166, a.P4[2]]; m = np.array([(x, z) for x, z in zip([.075, .30, .62, 1.22, 1.83, 2.22, 2.56, 2.76, a.P4[0]], Z)]); q = pchip(np.array(X), m, np.array([s]))[0]; q[1] += .012 * math.sin(s * 11) * float(step(.1, .5, s) * step(2.7, 2.2, s))
-    for c, w, d in ((.98, .055, .040), (1.42, .05, .028), (1.63, .06, .055), (2.08, .05, .035), (2.36, .05, .022)): q[1] += d * a.fray * max(0., 1 - abs(s - c) / w)   # old tears
-    return q
+    """Free edge of the main membrane at share u of the arm's arc length: from the knee of the outstretched leg in one hollow curve to the wing finger, then a slim tip."""
+    L, A = np.array(a.lead()), a.arc(); e = A[-1]; T = a.kneeT; f = lambda q: T[2] + (-.352 - T[2]) * q
+    out = [[np.interp(e - d, A, L[:, i]) - w * c for i, w in ((0, .10), (2, 1.))] for d, c in ((1.05, .57), (.70, .43), (.40, .27), (.20, .145), (.08, .060), (0, .014))]      # distance from the tip, chord there (never 0: the last row needs a normal)
+    return pchip(np.array([0, .30, .66, .96, 1.30, e - 1.05, e - .70, e - .40, e - .20, e - .08, e]), np.array([(T[0], T[2]), (.34, f(.33)), (.64, f(.68)), (.93, f(.89)), (1.26, -.352), *out]), np.array([u * e]))[0]
 def wing_grid(a, nu, nv):
     L = lerp_path(a.lead(), nu); G = np.zeros((nu, nv, 3)); Ls = a.arc()[-1]
     for i in range(nu):
-        u = i / (nu - 1); x, z = trail(a, u); s = u * Ls; y1 = a.y - .045 - .02 * float(step(.0, .5, s)) if s < .8 else a.y - .065 + .055 * float(step(.8, 2.8, s)); T = V3(x, y1, z); c = np.linalg.norm(T - L[i])
+        u = i / (nu - 1); x, z = trail(a, u); s = u * Ls; y1 = a.y - .060 + .050 * float(step(.8, 2.8, s)) + (a.kneeT[1] - a.y + .060) * float(step(.62, .0, s)); y1 = mix(y1, L[i][1], float(step(.80, 1., u))); T = V3(x, y1, z); c = np.linalg.norm(T - L[i])
         for j in range(nv):
-            v = j / (nv - 1); p = mix(L[i], T, v); cam = math.sin(math.pi * v ** .75) * .058 * c + (.010 * math.sin(s * 9 + v * 4) + .0055 * math.sin(s * 24 - v * 5)) * v * (1.25 - v) * 2.2 * min(1, c * 2); p[1] += cam; G[i, j] = p
+            v = j / (nv - 1); p = mix(L[i], T, v); cam = math.sin(math.pi * v ** .75) * .062 * c + (.006 * math.sin(s * 9 + v * 4) + .002 * math.sin(s * 24 - v * 5)) * v * (1.25 - v) * 2.2 * min(1, c * 2); p[1] += cam; p[0] -= .055 * math.sin(math.pi * v) * float(step(.16, .0, s)); G[i, j] = p      # the root lies inside flank and thigh
     return G
 def pro_grid(a, nu, nv):
-    top = [a.neck[0][:3] + V3(a.neck[0][3] * .75, .02, .0), a.S + (.12, .025, .245 * (.6 + .4 * a.nk)), a.W + (-.175, .006, .098), a.W + (-.02, .004, .045), mix(a.W, a.M, .35) + (0, 0, .016), mix(a.W, a.M, .75) + (0, 0, .012)]
+    top = [a.neck[0][:3] + V3(a.neck[0][3] * .75, .02, .0), a.S + (.12, .025, .190 * (.6 + .4 * a.nk)), a.W + (-.175, .006, .098), a.W + (-.02, .004, .045), mix(a.W, a.M, .35) + (0, 0, .016), mix(a.W, a.M, .75) + (0, 0, .012)]
     F = lerp_path(np.array(top), nu * 4); F = pchip(np.linspace(0, 1, len(top)), np.array(top, float), np.linspace(0, 1, nu)); B = lerp_path([a.S + (-.03, 0, 0), a.S, a.E, a.W, mix(a.W, a.M, .75)], nu); G = np.zeros((nu, nv, 3))
     for i in range(nu):
         c = np.linalg.norm(F[i] - B[i])
         for j in range(nv): v = j / (nv - 1); p = mix(B[i], F[i], v); p[1] += math.sin(math.pi * v) * .10 * c; G[i, j] = p
     return G
 def membranes(S, a, nu=46, nv=13):
-    Ls = a.arc()[-1]
-    def w_main(u, v):
-        s = u * Ls; b = float(step(.42, .0, s) * (.35 + .65 * v)) if s < .42 else 0.; b = max(b, float(step(.10, .0, s))); k = float(step(.0, .22, v)) * (1 - b); W = {}
+    """Wing sheets, drawn as they are spread in flight. The inner part hangs on the thigh, which rests folded: unskin() takes it back to the rest pose."""
+    Ls = a.arc()[-1]; R, x1, x0 = a.aft[0]
+    def w_main(u, v, z):
+        s = u * Ls; b = max(float(step(.50 + .34 * v, .0, s) * (.35 + .65 * v)), float(step(.10, .0, s))); k = float(step(.0, .22, v)) * (1 - b); W = {}
         for n, x in bone_mix(a, s, 1.6).items():
             W[n] = W.get(n, 0) + x * (1 - b) * (1 - k / max(1 - b, 1e-6)); W[WEB[n]] = W.get(WEB[n], 0) + x * k
-        if b > 0: h = float(step(.25, .8, v)); W['spine2'] = b * (1 - h); W['hips'] = b * h
-        return {n: x for n, x in W.items() if x > .004}
+        h, t = float(step(a.z(-.10), a.z(-.42), z)), float(step(a.H[2] + .22, a.H[2] - .26, z)); W.update(spine2=b * (1 - h), hips=b * h * (1 - t), thigh_l=b * h * t)
+        W = dict(sorted(W.items(), key=lambda x: -x[1])[:4]); q = sum(W.values()); return {n: x / q for n, x in W.items() if x > .004}
+    def unskin(G):
+        N = unit(np.cross(np.gradient(G, axis=0), np.gradient(G, axis=1))); W = {}; n, m = G.shape[:2]
+        for i in range(n):
+            for j in range(m):
+                w = W[i, j] = w_main(i / (n - 1), j / (m - 1), G[i, j][2]); q = w.get('thigh_l', 0); A = np.linalg.inv(np.eye(3) * (1 - q) + q * R); G[i, j] = A @ (G[i, j] - q * (x1 - R @ x0)); N[i, j] = unit(A @ N[i, j])
+        return G, N, lambda u, v: W[round(u * (n - 1)), round(v * (m - 1))]
     def w_pro(u, v):
         s = u * (a.arc()[3] + .75 * .60); W = {}; b = float(step(.36, .0, s)); q = bone_mix(a, s, 1.6)
         for n, x in q.items(): k = float(step(.0, .22, v)) * (n in PRO); W[n] = x * (1 - b) * (1 - k); W[PRO.get(n, n)] = W.get(PRO.get(n, n), 0) + x * (1 - b) * k
         W['spine2'] = b * (1 - .5 * v); W['neck1'] = b * .5 * v; return {n: x for n, x in W.items() if x > .004}
     for lod, (n, m) in enumerate(((nu, nv), (19, 6))):
-        n0 = len(S.extra); S.sheet(wing_grid(a, n, m), w_main, thick=.0032); S.sheet(pro_grid(a, n // 2 + 1, max(5, m // 2)), w_pro, thick=.0032, boost=.98)
+        n0 = len(S.extra); G, N, w = unskin(wing_grid(a, n, m)); S.sheet(G, w, thick=.0032); S.extra[-2]['N'], S.extra[-1]['N'] = N.reshape(-1, 3), -N.reshape(-1, 3); S.sheet(pro_grid(a, n // 2 + 1, max(5, m // 2)), w_pro, thick=.0032, boost=.98)
         for e in S.extra[n0:]: e['lod'] = lod
 
 def leg(S, a):
+    S.tube('rump', [(0, a.y - .025, a.z(-.50), .080 * a.fat, .040 * a.fat, .075 * a.fat), (0, a.y - .022, a.z(-.60), .050 * a.fat, .026 * a.fat, .045 * a.fat), (0, a.y - .010, a.z(-.70), .016, .010, .016)], 'body', .05)
     f = (0, 0, 1); q = a.leg_k; H, K, A, B, T = a.H, a.Kn, a.A, a.B, a.T; X = lambda p, r, t, d=(0, 0, 0): mix(p, r, t) + d
-    S.tube('thigh', [(*X(H, K, -.2), .050 * q, .062 * q, .066 * q), (*X(H, K, .35), .042 * q, .050 * q, .052 * q), (*X(H, K, .8), .029 * q, .032 * q, .034 * q), (*K, .026 * q, .029 * q, .029 * q)], 'leg', .05, up=f)
-    S.tube('shin', [(*K, .026 * q, .028 * q, .029 * q), (*X(K, A, .28), .025 * q, .024 * q, .034 * q), (*X(K, A, .7), .0155 * q, .016 * q, .017 * q), (*A, .0175 * q, .018 * q, .019 * q)], 'leg', .025, up=f)
-    S.tube('foot', [(*A, .0175 * q, .018 * q, .019 * q), (*X(A, B, .6), .020 * q, .014 * q, .016 * q), (*B, .024 * q, .012 * q, .013 * q)], 'leg', .018, up=f)
+    S.tube('thigh', [(*X(H, K, -.05), .036 * q, .046 * q, .046 * q), (*X(H, K, .30), .048 * q, .060 * q, .064 * q), (*X(H, K, .75), .036 * q, .040 * q, .043 * q), (*K, .029 * q, .032 * q, .032 * q)], 'leg', .05, up=f)
+    S.muscle('quad', [X(H, K, .10, (.004, .008, .030)), X(H, K, .46, (.016, .010, .034)), X(H, K, .95, (.002, .004, .018))], .036 * q, 'leg', .03, tendon=.4, belly=.42); S.muscle('hamstring', [X(H, K, .12, (.002, -.010, -.034)), X(H, K, .5, (.012, -.014, -.036)), X(K, A, .10, (.002, .0, -.022))], .038 * q, 'leg', .03, tendon=.35, belly=.42)
+    S.tube('shin', [(*K, .029 * q, .031 * q, .032 * q), (*X(K, A, .28), .028 * q, .027 * q, .036 * q), (*X(K, A, .7), .0190 * q, .019 * q, .021 * q), (*A, .0205 * q, .021 * q, .022 * q)], 'leg', .025, up=f)
+    S.muscle('gastroc', [X(K, A, .0, (.002, .004, -.020)), X(K, A, .32, (.004, .006, -.028)), X(K, A, .85, (0, .004, -.012))], .030 * q, 'leg', .02, flat=.9, tendon=.25, belly=.36); S.blob('ankle', A + (0, .0, -.004), (.024 * q, .023 * q, .024 * q), 'leg', .02)
+    S.tube('foot', [(*A, .0200 * q, .020 * q, .021 * q), (*X(A, B, .6), .0225 * q, .016 * q, .018 * q), (*B, .027 * q, .014 * q, .015 * q)], 'leg', .018, up=f)
     for i in range(4):
-        d = V3((i - 1.5) * .20 + .06, -.04, 1); b = B + q * V3((i - 1.5) * .0115, .001, 0); c = b + q * (.075 + .012 * (i in (1, 2))) * unit(d); S.tube(f'toe{i}', [(*b, .0085 * q), (*mix(b, c, .55), .0068 * q), (*c, .0056 * q)], 'toes', .008)
-        S.horn([(*(c - unit(d) * .004), .0055 * q), (*(c + unit(d) * .014 * q), .004 * q), (*(c + unit(d) * .026 * q + (0, -.010 * q, 0)), .0006)], CLAW, 'toes_l', seg=6, rings=4)
+        d = V3((i - 1.5) * .25 + .06, -.05, 1); b = B + q * V3((i - 1.5) * .0125, .001, 0); c = b + q * (.092 + .016 * (i in (1, 2))) * unit(d); S.tube(f'toe{i}', [(*b, .0100 * q), (*mix(b, c, .55), .0078 * q), (*c, .0068 * q)], 'toes', .010)
+        S.horn([(*(c - unit(d) * .004), .0066 * q), (*(c + unit(d) * .018 * q + (0, .002 * q, 0)), .0052 * q), (*(c + unit(d) * .040 * q + (0, -.012 * q, 0)), .0006)], CLAW, 'toes_l', seg=6, rings=4)
 
 def trunk(S, a):
     y, z = a.y, a.z; F = a.fat
@@ -143,14 +158,12 @@ def trunk(S, a):
     S.blob('hip', (.055 * F, y - .005, z(-.47)), (.045 * F, .065 * F, .105), 'body', .06); S.blob('belly', (0, y - .07, z(-.28)), (.085 * F, .080 * F, .20), 'body', .08)
     S.muscle('neck_side', [(.085 * F, y - .01, .10), (.062, y + .015, a.nz(.32)), (.044, y + .035, a.nz(.62)), (.034, y + .036, a.nz(.90))], .030, 'body', .03, flat=.7, tendon=.6); S.muscle('throat', [(.0, y - .085 * F, .16), (.0, y - .038, a.nz(.42)), (.0, y - .012, a.nz(.74)), (0, y - .010, a.nz(.93))], .024, 'body', .035, tendon=.6)
 
-def details(S, a, seed=4):
-    y, z = a.y, a.z; F = a.fat; r = np.random.default_rng(seed); rows = [*a.body, *a.neck]; Z = [b[2] for b in rows]
+def details(S, a):
+    S.tube('sternum', [(0, a.y - d * a.fat, q, w, h) for q, d, w, h in ((-.04, .140, .044, .036), (.08, .142, .046, .036), (.15, .122, .048, .040), (.21, .084, .040, .034), (.25, .054, .026, .018))], 'body', .03)      # breastbone: without it the keel ends in a knob. It stops short of the collar strap of mount_gear
+    y, z = a.y, a.z; rows = [*a.body, *a.neck]; Z = [b[2] for b in rows]
     for i, t in enumerate((.225, .285, .345, .415, .49, .57, .65, .73, .81)):
-        q = a.nz(t); R = np.interp(q, Z, [b[3] for b in rows]); w = .010 + .006 * (i % 2); S.line('fold', [(R * math.sin(g), np.interp(q, Z, [b[1] for b in rows]) + R * 1.05 * math.cos(g), q + .012 * math.cos(g * 2)) for g in np.linspace(.5, 2.9, 7)], -.0035, w)
-    for i, t in enumerate((-.34, -.27, -.20, -.13)): R = np.interp(z(t), Z, [b[3] for b in rows]); S.line('rib', [(R * .85, y + .05, z(t) + .03), (R, y - .01, z(t)), (R * .9, y - .08, z(t) + .015), (R * .5, y - .14, z(t) + .05)], .004, .014)
-    for q in np.arange(z(-.62), a.nz(.90), .034): top = np.interp(q, Z, [b[1] + (b[4] if len(b) > 4 else b[3]) for b in rows]); g = float(step(a.nz(.95), a.nz(.5), q)); S.blob('scute', (0, top - .004 + r.uniform(-.001, .002), q + r.uniform(-.004, .004)), (.013 + .006 * g, .0060, .0155), 'body', .014)
-    for q in np.arange(z(-.40), a.nz(.86), .040):
-        for g in (.42, .80): R = np.interp(q, Z, [b[3] for b in rows]); top = np.interp(q, Z, [b[4] if len(b) > 4 else b[3] for b in rows]); S.blob('scute2', (R * math.sin(g) * .98, np.interp(q, Z, [b[1] for b in rows]) + top * math.cos(g) * .97, q + r.uniform(-.009, .009)), r.uniform(.8, 1.2) * V3(.012, .0040, .013), 'body', .012, roll=-math.degrees(g))
+        q = a.nz(t); R = np.interp(q, Z, [b[3] for b in rows]); w = .010 + .006 * (i % 2); S.line('fold', [(R * math.sin(g), np.interp(q, Z, [b[1] for b in rows]) + R * 1.05 * math.cos(g), q + .012 * math.cos(g * 2)) for g in np.linspace(.9, 2.9, 7)], -.0020, w * 1.6)
+    for i, t in enumerate((-.34, -.27, -.20, -.13)): R = np.interp(z(t), Z, [b[3] for b in rows]); S.line('rib', [(R * .85, y + .05, z(t) + .03), (R, y - .01, z(t)), (R * .9, y - .08, z(t) + .015), (R * .5, y - .14, z(t) + .05)], .0025, .018)
 
 def hair(S, a, n, seed=2, length=(.030, .060), width=.0019, zone=None):
     """Pycnofibres that stand off the silhouette: tapering blades, 3 triangles each, normals of the skin below. zone(P, N) -> keep probability."""
@@ -159,7 +172,7 @@ def hair(S, a, n, seed=2, length=(.030, .060), width=.0019, zone=None):
     ok = (r.random(m) < (zone(P, N) if zone else 1.)) & (P[:, 0] > .003) & (np.abs(T.eval(P * a.k)) < .002 * a.k); P, N = P[ok][:n], N[ok][:n]; n = len(P); L = r.uniform(*length, n)[:, None]; d = unit(V3(0, 0, -1) + r.normal(0, .22, (n, 3))); d = unit(d - N * (d * N).sum(1, keepdims=True)); sd = np.cross(N, d); lift = r.uniform(.12, .5, n)[:, None]; w = width * r.uniform(.7, 1.3, n)[:, None]
     b = P - N * .002; mid = P + d * L * .5 + N * L * lift * .45; tip = P + d * L * .97 + N * L * lift * .62 + V3(0, -1, 0) * L * .10; V = np.stack([b - sd * w, b + sd * w, mid - sd * w * .8, mid + sd * w * .8, tip], 1).reshape(-1, 3); k = np.arange(n)[:, None] * 5
     F = np.concatenate([k + [0, 2, 1], k + [1, 2, 3], k + [2, 4, 3]]); fn = np.cross(V[F[0, 1]] - V[F[0, 0]], V[F[0, 2]] - V[F[0, 0]]); F = F if fn @ N[0] > 0 else F[:, ::-1]
-    var = r.integers(0, 12, n); uv = np.stack([np.array([(0, 0), (0, .008), (.02, .0005), (.02, .0075), (.04, .004)]) + (0, x * .02) for x in var]).reshape(-1, 2); aux = np.stack([np.array([(0, 0), (0, 0), (.5, 0), (.5, 0), (1, 0)]) + (0, (x + .5) / 12) for x in var]).reshape(-1, 2)
+    var = np.clip((N[:, 1] * .5 + .5) * 12 + r.normal(0, 1.3, n), 0, 11).astype(int); uv = np.stack([np.array([(0, 0), (0, .008), (.02, .0005), (.02, .0075), (.04, .004)]) + (0, x * .02) for x in var]).reshape(-1, 2); aux = np.stack([np.array([(0, 0), (0, 0), (.5, 0), (.5, 0), (1, 0)]) + (0, (x + .5) / 12) for x in var]).reshape(-1, 2)
     S._piece(a.s(V), F, uv, aux, FUZZ, 'auto', 1., N=np.repeat(unit(N + d * .25), 5, 0)); S.extra[-1]['lod'] = 0
 
 def sculpt(S, a=BASE):
@@ -212,51 +225,51 @@ def paint_membrane(T, d, a, pal):
     m = T.mat == MEMBRANE
     if not m.any(): return
     T.P[m] -= T.N[m] * .0016 * a.k                    # both sides of a sheet share texels: use the mid surface, or their 3 mm offset ends up in the normal map
-    Ls = a.arc()[-1]; ids = np.unique(T.M['eid'][T.tri][m]); front = np.isin(T.M['eid'][T.tri][m], ids[len(ids) // 2:]); u, v = T.aux[m, 0], T.aux[m, 1]; s = np.where(front, u * (a.arc()[3] + .45), u * Ls); chord = np.interp(s, [0, .4, .8, 1.3, 2., 2.6, Ls], [.55, .55, .55, .5, .44, .30, .02]); t = np.where(front, .5 - v * .25, v * chord)
+    Ls = a.arc()[-1]; ids = np.unique(T.M['eid'][T.tri][m]); front = np.isin(T.M['eid'][T.tri][m], ids[len(ids) // 2:]); u, v = T.aux[m, 0], T.aux[m, 1]; s = np.where(front, u * (a.arc()[3] + .45), u * Ls); chord = np.interp(s, [0, .4, .8, 1.3, 2., 2.6, Ls], [.55, .55, .55, .5, .44, .30, .02]); t = np.where(front, .05 + v * .20, v * chord)
     P = T.P[m] / a.k; q = lambda f, g, o=3, seed=0, rid=False: fbm(np.c_[s * f + seed, t * g + seed * 2.3, np.full(len(s), seed * 5.1)], o, .5, rid)
-    lean = np.interp(s, [0, 1.2, Ls], [.15, .6, 2.6]); x = s + t * lean * .5; fib = lambda f, seed: fbm(np.c_[x * f, t * 5 + seed, x * 0 + seed * 3.], 3, .55)
-    f1, f2 = fib(170, 1), fib(420, 2); ve = bilinear(a.vein, t * 1100, s * 1100); near = step(.16, .0, t); rim = step(.90, 1., v) if True else 0
-    crease = np.clip(q(26, 5, 3, 4, True), 0, 1) ** 2 * (.35 + .9 * near) + .5 * np.clip(q(9, 14, 3, 7, True), 0, 1) ** 3 * near; pore = fbm(P * 420, 2)
-    blot = q(5, 7, 4, 9); big = q(1.6, 2.6, 4, 23); fold = q(3.2, 13, 3, 21) * (.30 + 1.0 * step(.30, .02, t) + .8 * step(.70, 1., v)); fine = q(38, 38, 3, 11); base = mix(np.tile(rgb(pal['membrane']), (len(s), 1)), rgb(pal['arm']), np.clip(step(.26, .0, t) * .85 + step(-.05, .5, blot) * .50, 0, 1)); base = mix(base, rgb(pal['edge']), step(.72, 1., v) * .55 * ~front)
-    base = base * (1 + .30 * blot + .42 * big + .16 * fine + .04 * f1 + .03 * f2 + .34 * fold - .09 * crease)[:, None]; spots = step(.32, .5, fbm(P * 34, 3)) * .45; base = mix(base, base * F32([.60, .54, .52]), spots)
-    base = mix(base, rgb(pal['vein']), np.clip(ve, 0, 1) * .24); halo = np.clip(bilinear(a.halo, t * 1100 / 4, s * 1100 / 4), 0, 1); base = base * (1 - halo[:, None] * F32([.05, .09, .08]))
+    x = s - t * np.interp(s, [0, 1.2, Ls], [.10, .6, 2.6]); fib = lambda f, seed: fbm(np.c_[x * f, t * 4 + seed, x * 0 + seed * 3.], 3, .5)      # stiffening fibres fan out towards the wing tip
+    f1, f2 = fib(80, 1), fib(210, 2); ve = bilinear(a.vein, t * 1100, s * 1100); near = step(.16, .0, t)
+    crease = np.clip(q(26, 5, 3, 4, True), 0, 1) ** 2 * (.10 + .8 * near); pore = fbm(P * 420, 2)
+    blot = q(5, 7, 4, 9); big = q(1.6, 2.6, 4, 23); fold = q(3.2, 13, 3, 21) * (.12 + .7 * step(.24, .02, t) + .3 * step(.80, 1., v)); base = mix(np.tile(rgb(pal['membrane']), (len(s), 1)), rgb(pal['arm']), np.clip(step(.13, .0, t) * .60 + step(.0, .6, blot) * .12, 0, 1)); base = mix(base, rgb(pal['edge']), step(.80, 1., v) * .55 * ~front); base = mix(base, rgb(pal['flank']), step(.42, .16, s) * .8)
+    base = base * (1 + .10 * blot + .16 * big + .12 * f1 + .07 * f2 + .12 * fold - .08 * crease)[:, None]; spots = step(.40, .6, fbm(P * 34, 3)) * .15; base = mix(base, base * F32([.70, .64, .60]), spots)
+    base = mix(base, rgb(pal['vein']), np.clip(ve, 0, 1) * .20); halo = np.clip(bilinear(a.halo, t * 1100 / 4, s * 1100 / 4), 0, 1); base = base * (1 - halo[:, None] * F32([.04, .07, .06]))
     scar = np.zeros(len(s), np.float32)
-    for s0, t0, s1, t1, w in ((.86, .17, 1.02, .30, .0035), (.90, .15, 1.07, .27, .0025), (1.52, .10, 1.60, .29, .003), (2.02, .08, 2.17, .15, .0025), (.52, .34, .66, .40, .003)):   # healed cuts: pale, shiny, a little raised
+    for s0, t0, s1, t1, w in ((.86, .17, 1.02, .30, .0035), (.90, .15, 1.07, .27, .0025), (1.52, .10, 1.60, .29, .003), (2.02, .08, 2.17, .15, .0025)):   # healed cuts: pale, shiny, a little raised
         d1 = np.array([s1 - s0, t1 - t0]); h = np.clip(((s - s0) * d1[0] + (t - t0) * d1[1]) / (d1 @ d1), 0, 1); r_ = np.hypot(s - s0 - h * d1[0], t - t0 - h * d1[1]) + .0025 * q(30, 30, 2, 31); scar = np.maximum(scar, step(w * 1.6, w * .3, r_ / (.35 + .65 * np.sin(math.pi * np.clip(h, .04, .96)))) * ~front)
-    base = mix(base, rgb('#8d7a6c'), scar * .38)
-    d['color'][m] = np.clip(base, 0, 1); d['rough'][m] = np.clip(.68 + .05 * f1 + .12 * crease + .16 * blot + .22 * big - .05 * ve - .16 * scar, .40, .97); d['height'][m] = a.k * (.00035 * ve + .00014 * f1 + .00006 * f2 + .0130 * fold + .0008 * scar - .0011 * crease + .0012 * q(20, 20, 3, 13) + .00010 * pore); d['thin'] = np.zeros(len(T.P), np.float32); d['thin'][m] = np.clip(.62 - .45 * ve - .35 * near + .22 * blot + .15 * big - .2 * spots - .3 * scar, .05, 1)
+    base = mix(base, rgb('#c0a78f'), scar * .20)
+    d['color'][m] = np.clip(base, 0, 1); d['rough'][m] = np.clip(.62 + .05 * f1 + .10 * crease + .08 * blot + .08 * big - .05 * ve - .12 * scar, .40, .97); d['height'][m] = a.k * (.00030 * ve + .00050 * f1 + .00014 * f2 + .0070 * fold + .0006 * scar - .0008 * crease + .0007 * q(20, 20, 3, 13) + .00008 * pore); d['thin'] = np.zeros(len(T.P), np.float32); d['thin'][m] = np.clip(.74 - .45 * ve - .35 * near + .12 * f1 + .10 * blot + .10 * big - .2 * spots - .2 * scar, .05, 1)
 
-PALETTE = dict(back='#3b322b', flank='#7d6550', belly='#c9b593', pattern='#241d1a', membrane='#7f5c49', arm='#4c372e', edge='#675040', vein='#4e2823', crest='#b4532a', crest2='#3a2420', beak='#c2a878', beak_tip='#4a3d34', fuzz='#4a3a2e', fuzz_tip='#a58a68')
+PALETTE = dict(back='#57442f', flank='#8c6f4c', belly='#d2bd97', pattern='#3b2d20', membrane='#8f6844', arm='#54412f', edge='#694c36', vein='#5c2f22', crest='#c4572a', crest2='#54291c', beak='#d9c49a', beak_tip='#6b5a48')
 def prepare(a):
     a.vein = veins(a.arc()[-1]); h, w = a.vein.shape; h, w = h // 4 * 4, w // 4 * 4; q = a.vein[:h, :w].reshape(h // 4, 4, w // 4, 4).mean((1, 3))
     for _ in range(6): q = (q + np.roll(q, 1, 0) + np.roll(q, -1, 0) + np.roll(q, 1, 1) + np.roll(q, -1, 1)) / 5
     a.halo = q * 3
-def paint(T, a=BASE, pal=PALETTE, scale=.0095, fuzz=1.):
+def coat_colour(pal, shade): return mix(ramp(pal['belly'], pal['flank'], step(-.70, .0, shade)), rgb(pal['back']), step(-.10, .60, shade))      # countershading
+def paint(T, a=BASE, pal=PALETTE, scale=.0095):
     k = a.k; prepare(a); P = T.P / k; n = T.noise(6 / k, 4); up = T.up; names = T.S.names; T.S.names = [x if x != 'mouth' else 'gape' for x in names]   # the lining is painted here, skin()'s own is scaled for a T. rex mouth
     head_, jaw = T.region('head'), T.region('jaw'); hj = np.clip(head_ + jaw, 0, 1); z = P[:, 2]
-    band = np.sin(2 * math.pi * (z * 6.5 + 1.1 * T.noise(4 / k, 3, seed=1))); pat = step(.2, .8, band + .8 * T.noise(12 / k, 4, seed=2)) * step(-.1, .5, up + .3 * n) * (1 - hj) * .55
-    d = skin(T, pal['back'], pal['flank'], pal['belly'], pat, pal['pattern'], scale=scale * k, wrinkle=.9, feature=.55, crack=.25, mud='#6a5743', mud_height=.10 * k, iris=('#d98a1c', '#5a2a06'), pupil=.26, claw=('#1d1917', '#6b5c4c')); c, h = d['color'], d['height']; sk = T.skin; T.S.names = names; T.mouth = np.where(sk, step(.0045 * k, .0015 * k, T.dist('mouth', False)), 0) * hj
-    # pycnofibres: a combed coat on the body, fading out along the neck, arms and head
-    arm_ = T.region('wing1', 'wing2', 'wing3', 'pro2', 'digits'); lim = T.region('shin', 'foot', 'toes'); coat = np.clip((1 - arm_ * step(.20, .42, P[:, 0]) * 1.4) * (1 - hj) * (1 - lim) * step(a.nz(.75), a.nz(.2), z + .06 * n), 0, 1) * fuzz * sk; T.coat = coat
-    flow = P + np.stack([T.noise(9 / k, 2, seed=s) for s in (3, 4, 5)], 1) * .02; hr = fbm(flow * F32([260, 260, 26]), 3, .6); lk = fbm(flow * F32([70, 70, 9]) + 9, 3); hh = np.clip(.5 + 1.1 * hr + .5 * lk, 0, 1); cf = ramp(pal['fuzz'], pal['fuzz_tip'], hh * .75 + .35 * step(.3, -.7, up + .4 * n) - .1); cf *= (.72 + .5 * hh)[:, None] * (1 - .35 * pat)[:, None]
-    c[:] = mix(c, cf, coat * .88); h[:] = mix(h, h * .25 + (.0016 * hh + .0022 * lk) * k, coat); d['rough'][:] = mix(d['rough'], .86 - .1 * hh, coat)
+    band = np.sin(2 * math.pi * (z * 6.5 + 1.1 * T.noise(4 / k, 3, seed=1))); pat = step(.2, .8, band + .8 * T.noise(12 / k, 4, seed=2)) * step(-.1, .5, up + .3 * n) * (1 - hj) * .40
+    d = skin(T, pal['back'], pal['flank'], pal['belly'], pat, pal['pattern'], scale=scale * k, wrinkle=.6, feature=.2, crack=.12, mud='#8a7358', mud_height=.10 * k, iris=('#d98a1c', '#5a2a06'), pupil=.26, claw=('#1d1917', '#6b5c4c')); c, h = d['color'], d['height']; sk = T.skin; T.S.names = names; T.mouth = np.where(sk, step(.0045 * k, .0015 * k, T.dist('mouth', False)), 0) * hj
+    # pycnofibres: a short dense coat combed backwards, on body, neck, upper arms and thighs
+    arm_ = T.region('wing1', 'wing2', 'wing3', 'pro2', 'digits'); lim = T.region('shin', 'foot', 'toes'); coat = np.clip((1 - arm_ * step(.24, .46, P[:, 0] + .03 * n) * 1.4) * (1 - hj) * (1 - lim) * step(a.nz(1.), a.nz(.90), z + .02 * n), 0, 1) * sk; T.coat = coat
+    flow = P + np.stack([T.noise(9 / k, 2, seed=s) for s in (3, 4, 5)], 1) * .02; hr = fbm(flow * F32([230, 230, 22]), 3, .55); f, _, i = voronoi(flow * F32([120, 120, 26])); lk = np.clip(1 - f * f * 1.4, 0, 1)      # strands, and the locks they lie in
+    cf = coat_colour(pal, mix(up + .35 * n, .15 + .2 * n, np.clip(T.region('thigh'), 0, 1))); cf = mix(cf, rgb(pal['pattern']), pat); cf = cf * (1 + .22 * hr + .20 * (i - .5) + .16 * (lk - .6) + .12 * n + .22 * T.form)[:, None]
+    c[:] = mix(c, cf, coat); h[:] = mix(h, h * .10 + (.0011 * hr + .0011 * lk) * k, coat); d['rough'][:] = mix(d['rough'], .84 - .10 * hr, coat)
     # head: horny beak, coloured crest with growth lines, dark mask through the eye
     R = rot(a.PITCH); q = (P - F32(a.HEAD)) @ F32(R); cr = step(.050, .085, q[:, 1]) * step(.14, .02, q[:, 2]) * head_ * sk; e = q[:, 0:1] * 0; along = -q[:, 2] * .85 + q[:, 1] * .5
     gl = fbm(np.c_[(q[:, 1] * .85 + q[:, 2] * .52) * 95, along * 7, q[:, 0] * 3], 4); bars = step(.0, .55, np.sin(along * 34 + 2.2 * T.noise(7 / k, 3, seed=8)) + .5 * gl); cc = mix(np.tile(rgb(pal['crest']), (len(P), 1)), rgb(pal['crest2']), np.clip(bars * .72 + step(.40, .62, along) * .8, 0, 1)); cc = cc * (1 + .30 * gl + .2 * n)[:, None]
     c[:] = mix(c, cc, cr * .92); h[:] = mix(h, .0011 * k * gl, cr); d['rough'][:] = mix(d['rough'], .46 + .15 * gl, cr)
     bk = np.clip(step(.17, .30, q[:, 2] + .03 * n) * head_ + step(.13, .25, q[:, 2] + .2 * -q[:, 1] + .03 * n) * jaw, 0, 1) * sk * (1 - cr); fl = fbm(np.c_[q[:, 0] * 130, q[:, 1] * 130, q[:, 2] * 7], 4); cb = mix(np.tile(rgb(pal['beak']), (len(P), 1)), rgb(pal['beak_tip']), np.clip(step(.45, .85, q[:, 2] + .06 * n) + .45 * step(.015, .04, q[:, 1]) + .25 * step(.1, .5, fl), 0, 1)); cb = cb * (1 + .28 * fl)[:, None]
     wet = rgb('#8f4e47') * (.8 + .4 * T.noise(30 / k, 3) + .2 * n)[:, None] * (.55 + .45 * T.ao)[:, None]; w = 1 - T.mouth; c[:] = mix(c, wet, T.mouth); d['rough'][:] = mix(d['rough'], .38, T.mouth); c[:] = mix(c, cb, bk * .95 * w); h[:] = mix(h, .0007 * k * fl, bk * w); d['rough'][:] = mix(d['rough'], .40 + .2 * np.abs(fl), bk * w)
-    r = np.linalg.norm((q - F32(a.EYE)) / F32([.05, .026, .060]), axis=1) + .5 * T.noise(45 / k, 3); c[:] = mix(c, c * F32([.34, .30, .30]), step(1.2, .5, r) * hj * sk * .85); wa = step(1.5, .8, np.linalg.norm((q - F32(a.EYE) - F32([0, .036, 0])) / F32([.05, .012, .045]), axis=1)) * sk; c[:] = mix(c, rgb('#c4682e') * (1 + .5 * T.noise(60 / k, 3)[:, None]), wa * .75)
+    r = np.linalg.norm((q - F32(a.EYE)) / F32([.05, .026, .060]), axis=1) + .5 * T.noise(45 / k, 3); c[:] = mix(c, c * F32([.44, .38, .36]), step(1.2, .5, r) * hj * sk * .8); wa = step(1.5, .8, np.linalg.norm((q - F32(a.EYE) - F32([0, .036, 0])) / F32([.05, .012, .045]), axis=1)) * sk; c[:] = mix(c, rgb('#c4682e') * (1 + .5 * T.noise(60 / k, 3)[:, None]), wa * .75)
     # arms: darker, drier skin towards the hand
-    c[:] = mix(c, rgb(pal['arm']) * (1 + .5 * T.noise(22 / k, 4))[:, None], np.maximum(arm_ * step(.15, .60, P[:, 0]) * .82, lim * .55) * sk); h[:] = h * (1 - .60 * arm_ * step(.2, .5, P[:, 0]) * sk); m = (T.M['eid'][T.tri] >= 0) & (T.mat == SKIN); dk = rgb(pal['arm']) * .8; c[m] = dk * (1 + .5 * T.noise(22 / k, 4)[m] + .25 * T.noise(150 / k, 2)[m])[:, None]; d['rough'][m] = .6; h[m] *= .22
+    c[:] = mix(c, rgb(pal['arm']) * (1 + .22 * T.noise(22 / k, 4) + .30 * T.form - .16 * (.5 - .5 * up))[:, None], np.maximum(arm_ * step(.20, .50, P[:, 0]) * .85, lim * .86) * sk); h[:] = h * (1 - .60 * np.maximum(arm_ * step(.2, .5, P[:, 0]), lim) * sk); m = (T.M['eid'][T.tri] >= 0) & (T.mat == SKIN); c[m] = rgb(pal['arm']) * .92 * (1 + .25 * T.noise(22 / k, 4)[m] + .15 * T.noise(150 / k, 2)[m])[:, None]; d['rough'][m] = .6; h[m] *= .22
     paint_membrane(T, d, a, pal)
     m = T.mat == FUZZ
-    if m.any(): t, var = T.aux[m, 0], np.floor(T.aux[m, 1] * 12) / 12; g = fbm(np.c_[t * 3, var * 50, t * 0], 2); c[m] = ramp(pal['fuzz'], pal['fuzz_tip'], t * .9 + var * .5 - .25) * (.8 + .5 * var + .3 * g)[:, None]; d['rough'][m] = .8; h[m] = 0
+    if m.any(): t, var = T.aux[m, 0], np.floor(T.aux[m, 1] * 12) / 12; g = fbm(np.c_[t * 3, var * 50, t * 0], 2); c[m] = coat_colour(pal, var * 2.2 - 1.) * (.86 + .20 * t + .14 * g)[:, None]; d['rough'][m] = .8; h[m] = 0
     return d
 
 # ---------------------------------------------------------------- motion
-def frame(d, n): x = unit(d); z = unit(np.cross(x, n)); return np.stack([x, np.cross(z, x), z], 1)
-UPV = V3(0, 1, 0)
 class Wing:
     """Folded forelimb by IK (ground) for one side; flight uses plain rotations."""
     def __init__(w, a, sg):
@@ -298,8 +311,8 @@ def trail_legs(p, s=0.):
     """Legs stretched back almost straight, soles up, as a rudder."""
     P = p.K.pos
     for sd, sg in (('_l', 1), ('_r', -1)):
-        c = [P[b + sd] for b in ('thigh', 'shin', 'foot', 'toes')]; d = [V3(sg * .20, -.30 - .02 * s, -.93), V3(sg * .05, -.10 + .03 * s, -1), V3(sg * .04, .02 + .05 * s, -1)]
-        for b, a, e, t in zip(('thigh', 'shin', 'foot'), c, c[1:], d): p.aim(b + sd, frame(t, UPV) @ frame(e - a, UPV).T)
+        c = [P[b + sd] for b in ('thigh', 'shin', 'foot', 'toes')]; lat = V3(sg, 0, 0); d = [q * (sg, 1, 1) + V3(0, k * s, 0) for q, k in zip(TRAIL, (-.01, .02, .05))]
+        for b, a, e, t in zip(('thigh', 'shin', 'foot'), c, c[1:], d): p.aim(b + sd, frame(t, lat) @ frame(e - a, lat).T)
         p.rot('toes' + sd, 28 + 4 * s)
 def shut(p, a, x=0.): p.rot('jaw', -a.OPEN - 1.6 + x)
 

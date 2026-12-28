@@ -1,6 +1,6 @@
 # Cưỡi Khủng Long: module contract
 
-First-person browser game. The player rides a saddled Pteranodon and controls it with their body through the webcam (keyboard as fallback).
+First-person browser game (the camera leaves the saddle only while a skill runs, see Mounts and skills). The player rides a saddled Pteranodon and controls it with their body through the webcam (keyboard as fallback).
 Visual reference (an Instagram reel): POV from the saddle. Bottom of frame: brown leather saddle with straps and two handles, gripped by the rider's gloved hands; ahead: the mount's scaly neck, head and long crest; left/right: pinkish membrane wings that beat. World: photoreal cinematic daylight, saturated blue sky, wet jungle river, tree ferns, red canyon road, turquoise karst lagoon, limestone cliffs with nest caves, misty valley with herds, savanna with charging Triceratops, banyan forest. When a new species comes near, its name fades in large in the sky area with the Latin name in italics below.
 
 Target: "sống động và realistic". Not low-poly, not cartoon, not plastic.
@@ -55,7 +55,7 @@ Kind ids that must exist: `tree_jungle_a`, `tree_jungle_b`, `banyan`, `palm`, `t
 GLBs `public/models/dino/<species>.glb` (15-30 k tris, 2048 textures: base colour, normal, ORM; WebP or JPEG) and `<species>.lod1.glb` (3-6 k tris, 512 textures, same skeleton and clips). In-place clips: `idle`, `walk`, `run`, `call` (roar/bellow, 2-3 s); pteranodon: `idle`, `fly`, `glide`, `call`; elasmosaurus: `swim`, `call`. Extras on the scene root or a `meta.json`: `walkSpeed`, `runSpeed` in m/s that match foot contact.
 `public/models/dino/mount.glb`: the saddled Pteranodon seen from the saddle, with saddle, straps, handles and rider gloves + forearms. Clips `run`, `fly`, `glide`, `jump`, `duck`, `idle`. Empty `POV` = rider's eye. Bones `neck1..`, `head`, `wing_l1..`, `wing_r1..` stay available for procedural additive motion.
 ```js
-export async function loadDinos(renderer, ids, onProgress) -> dinos
+export async function loadDinos(renderer, ids, onProgress, { light, tack }) -> dinos   // light: LOD1 files only; tack: false = no saddle, to look at only
 dinos.spawn(id) -> d             // pooled SkeletonUtils clone
 d.object; d.play(clip, { fade = 0.3, rate = 1 }); d.update(dt, camera) /* LOD + throttled mixer at distance */; d.release(); d.meta
 dinos.mount(id = 'mount') -> { object, pov, play(clip, opts), strike(kind, secs), update(dt, { bank, pitch, flap, lean }) }
@@ -75,7 +75,7 @@ MediaPipe PoseLandmarker in a Worker (wasm files copied to `public/pose/wasm/`, 
 ### game: `src/main.js`, `src/game/**`, `index.html` (canvas + mounting points), `test/game.test.js`, `dev/game.html`
 State machine `boot -> menu -> calibrate -> ride -> fork -> transition -> ... -> results`, player physics (run, jump, duck, take-off, flap, glide, dive, updrafts), chase of the mount rig and camera, obstacles, collisions, coins, food, wind rings, dinosaur spawning/AI, species discovery, scoring, save in localStorage, adaptive resolution. Pure physics/collision/route logic in modules without three imports where possible, tested in node.
 Modes (`rules.MODES`): `explore` = Phiêu lưu (three hearts counted in halves, dangers, stars, unlocks regions on arrival) and `endless` = Bất tận (no damage, coins for everything, open regions only). Food, prey, rammed walls and wind rings go through `rules.feed` / `addRing`: half a heart, or coins when nothing is missing. Coins buy mounts and coats (`rules.buy`, `rules.wear`; prices in `src/mounts.js`, `src/skins.js`).
-Between rides the state is `menu`: `src/game/garden.js` shows the mounts around the lake of the `garden` leg (`src/world/garden.js`); the page tells it what to look at with `ui:look`.
+Between rides the state is `menu`: `src/game/garden.js` shows the mounts around the lake of the `garden` leg (`src/world/garden.js`): light packs for all, full detail for the last three that were looked at; the page tells it what to look at with `ui:look`.
 Debug hooks for automated checks: URL params `?autostart=1&biome=<id>&s=<metres>&mode=run|fly&bot=1&quality=high&nocam=1&mute=1` and `window.__game = { state, player, leg, stats(), warp(s), setInput(partial) }`; `window.__ready = true` when the first leg is on screen.
 
 ### ui: `src/ui/**` , `dev/ui.html`
@@ -105,6 +105,10 @@ A ride has 4 legs (`LEGS`): the region picked in the menu, then three forks, the
 
 ## Mounts and skills
 `src/mounts.js` is the one table: which region gives which mount, where it can go (`land`, `air`, `sea`), its model (`mount`, `mount_*`, or `ride_<species>` = species + `<species>_gear.glb`), its skill. A region is unlocked once visited; `mountsFor(region)`, `owned(save, id)` and `mountIn(region, want, save)` decide what may be ridden. Bringing both hands together (key `E`) starts the skill; `src/game/skill.js` runs it.
+
+Every mount strikes in its own way: its `move` names one entry of `MOVES` in `src/dino/strikes.js` (`secs`, `hit` = the moment of contact as a share of `secs`, `strike(u, P, side)` = the pose at 0..1, `hold` = the stance between blows). No two mounts share a move. Each blow begins early enough that `hit` falls on the moment the obstacle breaks; a wall in the way is met with the same blow. `mount.strike(kind, { at, side })` plays one, `mount.stance(kind | null)` keeps the stance.
+
+A tail club or a ram cannot be seen from the saddle, so `rig.film(secs, side)` takes the camera outside for the length of a skill, on the side with fewer animals, and `src/dino/rider.js` gives the rider a body for that time. With `prefers-reduced-motion` the camera stays in the saddle. No signs are shown while it films.
 
 ## Stages (added after the first integrated run)
 Finding: in the real game dinosaurs were mostly invisible: hidden behind trees or 60+ m away, while the name card still appeared. Dinosaurs are the point of the game. Rule: at any moment of a leg outside the mist, at least one dinosaur is clearly readable on screen, and every ~8 s one fills at least a quarter of the screen height.

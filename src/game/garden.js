@@ -5,13 +5,14 @@ import { clamp, lerp } from './physics.js';
 
 // Land pads from small to large as world/garden.js builds them, then perches, then places in the lake.
 export const PADS = ['spinosaurus', 'parasaurolophus', 'triceratops', 'velociraptor', 'ankylosaurus', 'pachyrhinosaurus', 'nanuqsaurus', 'tyrannosaurus', 'brachiosaurus', 'pteranodon', 'tropeognathus', 'quetzalcoatlus', null, 'mosasaurus', 'elasmosaurus', 'ophthalmosaurus', 'archelon'];
-const TRIP = 1.5, TOUR = 3.4, ease = (k) => k * k * (3 - 2 * k), turn = (a, b, k) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * k;
+const TRIP = 1.5, TOUR = 3.4, SHARP = 3, // SHARP: animals kept in full detail
+  ease = (k) => k * k * (3 - 2 * k), turn = (a, b, k) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * k;
 
 // Height of a sea animal's origin over the water: half its back is out. The long neck has its origin at the belly.
 const afloat = (id, d) => (id === 'elasmosaurus' ? -1.3 : 0.12 * (d.meta.height ?? 2));
 export function createGarden({ mods, renderer, scene, camera, world, save, warm, sound }) {
   const root = new THREE.Group(), homes = new Map(), loading = new Map(), calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  let leg = null, mid = 0, focus = null, view = 'menu', last = null, asked = 0, secs = TRIP, t = 0, trip = 1, here = null, from = null, to = null; root.visible = false; scene.add(root);
+  let worn, leg = null, mid = 0, focus = null, view = 'menu', last = null, asked = 0, secs = TRIP, t = 0, trip = 1, here = null, from = null, to = null; root.visible = false; scene.add(root);
   const eye = new THREE.Vector3(), aim = new THREE.Vector3();
 
   // Brings an animal to its pad. Several calls for one animal share the same load.
@@ -23,6 +24,20 @@ export function createGarden({ mods, renderer, scene, camera, world, save, warm,
     })().catch((e) => { loading.delete(id); throw e; }));
     return loading.get(id);
   }
+  // The animal that is looked at stands there in full detail (2048 px maps); the light one waits hidden and comes back when others have been looked at since.
+  const sharp = new Map(); // id -> { ready, dinos, d }, the latest last
+  function swap(h, d) { // in the same place and pose, so that nobody sees it
+    const old = h.d, clip = Object.keys(old.actions).find((n) => n === 'call' && old.actions[n].isRunning()) ?? Object.keys(old.actions).find((n) => old.actions[n].isRunning()); d.object.position.copy(old.object.position); d.object.quaternion.copy(old.object.quaternion);
+    d.play('idle', { fade: 0 }); if (clip && d.actions[clip]) { d.play(clip, { fade: 0 }); d.actions[clip].time = old.actions[clip].time; } d.update(0); old.object.removeFromParent(); h.g.add(d.object); h.d = d;
+  }
+  function sharpen(id) {
+    const got = sharp.get(id); if (got) { sharp.delete(id); sharp.set(id, got); return got.ready; } if (navigator.connection?.saveData) return Promise.resolve();
+    const s = {}; sharp.set(id, s); return (s.ready = (async () => {
+      const { pack } = MOUNTS[id], h = homes.get(id), dinos = await mods.loadDinos(renderer, [pack], undefined, { tack: false }), d = dinos.spawn(pack); if (sharp.get(id) !== s) return dinos.dispose(); s.dinos = dinos; s.d = d; s.light = h.d; const tent = new THREE.Group(); tent.add(d.object); root.add(tent); await warm(tent); tent.removeFromParent(); if (sharp.get(id) !== s) return; swap(h, d); dress(id, worn);
+      for (const [other] of sharp) if (sharp.size > SHARP && other !== focus && other !== last) blur(other);
+    })().catch((e) => { sharp.delete(id); console.warn(e); })); // the light one stays
+  }
+  function blur(id) { const s = sharp.get(id); sharp.delete(id); if (!s?.dinos) return; const h = homes.get(id); if (h.d === s.d) { swap(h, s.light); dress(id); } s.dinos.dispose(); }
   const dress = (id, skin = save.wear[id] ?? 'natural') => homes.get(id)?.d.skin(skin);
   const sort = () => { for (const [id, h] of homes) h.g.visible = owned(save, id) || id === focus || id === last; };
 
@@ -53,14 +68,14 @@ export function createGarden({ mods, renderer, scene, camera, world, save, warm,
     async load(seed, onP) { leg = await world.loadLeg('garden', seed, onP); mid = leg.overview.z; },
     // The other animals of the player come one by one while the garden is on the screen.
     async fill() { for (const id in MOUNTS) if (owned(save, id)) { if (!root.visible) return; await bring(id).catch((e) => console.warn(e)); } },
-    enter() { world.activate(leg); root.visible = true; here = null; travel(); },
-    leave() { root.visible = false; },
+    enter() { world.activate(leg); root.visible = true; here = null; travel(); if (homes.has(focus)) sharpen(focus); },
+    leave() { root.visible = false; for (const id of [...sharp.keys()]) blur(id); }, // the ride needs the memory
     // tour: the menu shows one animal after the other; the camera waits until the next one has loaded and then goes slowly.
     // mount: whom to look at. skin: a coat to try on; without it the one it wears. where: 'menu' | 'garden' | 'all' (the whole valley).
     async look({ mount = focus, skin, where = 'garden', tour = false }) {
-      const me = ++asked; if (tour && root.visible) { await bring(mount); if (me !== asked) return; }
-      const other = mount !== focus; if (other) dress(focus); const moved = other || where !== view; if (other) last = focus; secs = tour ? TOUR : TRIP; focus = mount; view = where; dress(mount, skin); sort(); if (moved && root.visible) travel();
-      await bring(mount); if (focus !== mount) return; if (skin) dress(mount, skin); if (root.visible) { const g = goal(); if (trip < 1) to = g; else here = g; }
+      const me = ++asked; if (tour && root.visible) { await bring(mount); if (me !== asked) return; await sharpen(mount); if (me !== asked) return; }
+      const other = mount !== focus; if (other) dress(focus); const moved = other || where !== view; if (other) last = focus; secs = tour ? TOUR : TRIP; focus = mount; view = where; worn = skin; dress(mount, skin); sort(); if (moved && root.visible) travel();
+      await bring(mount); if (focus !== mount) return; if (skin) dress(mount, skin); if (view !== 'all') sharpen(mount); if (root.visible) { const g = goal(); if (trip < 1) to = g; else here = g; }
       if (other && (tour || where === 'garden')) { const h = homes.get(mount); if (h.d.actions.call) h.d.play('call'); if (!tour) sound(MOUNTS[mount].voice, h.d.object, 0.5); }
     },
     refresh() { sort(); if (here) { to = goal(); if (trip === 1) here = to; } },

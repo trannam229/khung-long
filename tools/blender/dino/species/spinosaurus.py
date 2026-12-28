@@ -20,14 +20,14 @@ SPINES = np.linspace(2.78, -1.55, 16)
 def sculpt(S):
     S.tube('body', BODY, 'body')
     S.blob('ilium', (.27, 2.62, .0), (.18, .24, .74), 'body', .2, yaw=2)
-    S.tube('epaxial', [(.0, 1.99, -6.6, .02), (.03, 2.12, -4.6, .05), (.10, 2.42, -2.9, .10), (.17, 2.68, -1.3, .14), (.20, 2.80, .2, .15), (.21, 2.80, 1.4, .16), (.20, 2.90, 2.3, .15), (.16, 3.05, 2.95, .12), (.13, 3.30, 3.45, .10), (.10, 3.56, 3.95, .08)], 'body', .10)
-    S.muscle('scapula', [(.52, 1.98, 2.80), (.68, 2.32, 2.45), (.66, 2.62, 1.80)], .15, 'body', .14, flat=.6, tendon=.5)
-    S.blob('pectoral', (.20, 1.84, 2.52), (.44, .34, .50), 'body', .28, pitch=18); S.blob('gut', (0, 1.78, 1.2), (.56, .36, 1.05), 'body', .3)
-    S.muscle('cfl', [(.0, 2.0, -5.6), (.18, 2.02, -2.8), (.34, 2.02, -1.2), (.42, 1.94, -.30)], .26, 'body', .09, flat=.62, belly=.7, tendon=.10)
-    S.muscle('neck_side', [(.42, 2.36, 2.75), (.33, 2.82, 3.22), (.25, 3.20, 3.72), (.20, 3.46, 4.25)], .17, 'body', .10, flat=.7, belly=.5, tendon=.6)
-    S.muscle('throat', [(.06, 2.06, 2.95), (.08, 2.46, 3.38), (.06, 2.90, 3.82), (.05, 3.18, 4.25)], .15, 'body', .12, tendon=.6)
+    S.tube('epaxial', [(.0, 1.99, -6.6, .02), (.03, 2.12, -4.6, .05), (.10, 2.42, -2.9, .10), (.17, 2.68, -1.3, .14), (.20, 2.80, .2, .15), (.20, 2.80, 1.4, .16), (.15, 2.90, 2.3, .16), (.0, 3.07, 2.95, .15), (.0, 3.32, 3.45, .13), (.0, 3.57, 3.92, .11), (.0, 3.64, 4.22, .08), (.0, 3.62, 4.44, .05)], 'body', .14)
+    S.muscle('scapula', [(.52, 1.98, 2.80), (.68, 2.32, 2.45), (.64, 2.60, 1.80)], .14, 'body', .24, flat=.55, tendon=.15)
+    S.blob('pectoral', (.0, 1.84, 2.52), (.60, .34, .50), 'body', .28, pitch=18); S.blob('gut', (0, 1.78, 1.2), (.56, .36, 1.05), 'body', .3)
+    S.muscle('cfl', [(.0, 2.07, -4.3), (.16, 2.06, -2.6), (.32, 2.02, -1.2), (.42, 1.94, -.30)], .29, 'body', .16, flat=.70, belly=.72, tendon=.03)
+    S.muscle('neck_side', [(.42, 2.36, 2.75), (.33, 2.82, 3.22), (.25, 3.20, 3.72), (.16, 3.46, 4.25)], .16, 'body', .24, flat=.7, belly=.5, tendon=.6)
+    S.muscle('throat', [(.0, 2.06, 2.95), (.0, 2.46, 3.38), (.0, 2.90, 3.82), (.0, 3.18, 4.25)], .15, 'body', .12, tendon=.6)
     # sail: a thin sheet of skin over 16 neural spines, scalloped between the tips
-    zs = np.linspace(2.98, -1.7, 64); w = np.interp(zs, SPINES[::-1], np.arange(16)[::-1]); top = sail_y(zs) - .045 * np.abs(np.sin(w * math.pi))
+    zs = np.linspace(2.98, -1.7, 90); w = np.interp(zs, SPINES[::-1], np.arange(16)[::-1]); top = sail_y(zs) - .030 * np.abs(np.sin(w * math.pi))
     S.plate('sail', [(2.9, 2.55), *zip(zs, top), (-1.6, 2.4)], (0, 0, 0), 'body', rim=.017, mid=.040, soft=1.0, k=.16)
     r = np.random.default_rng(3)
     for i, z in enumerate(SPINES):
@@ -38,12 +38,12 @@ def sculpt(S):
     S.plate('fin', [*zip(zt, y + up - .02 * q), *list(zip(zt, y - dn + .015 * q))[::-1]], (0, 0, 0), 'body', rim=.015, mid=.045, soft=.5, k=.12)
     for z in np.arange(-1.97, -7.6, -.27):
         c = spine_y(z); a, b = fin_y(z, 0)[0], fin_y(z, 1)[0]; S.tube('nspine', [(0, c + .05, z + .22, .045), (0, c + a * .6, z + .08, .034), (0, c + a - .02, z - .04, .022)], None, .034, 'line', amp=.017); S.tube('nspine', [(0, c - .08, z + .16, .036), (0, c - b * .6, z + .02, .028), (0, c - b + .02, z - .10, .02)], None, .03, 'line', amp=.013)
-    theropod_leg(S, HIP, KNEE, ANKLE, BALL, .70, TOES, tw=.078, claw=.85, pad=.040)
+    theropod_leg(S, HIP, KNEE, ANKLE, BALL, .76, TOES, tw=.078, claw=.85, pad=.040); S.blob('haunch', (.40, 2.06, .0), (.20, .46, .42), 'leg', .22, pitch=30)
     S.tube('hallux', [(.40, .30, .0, .045), (.33, .16, .06, .042), (.30, .08, .16, .036)], 'leg', .04); S.horn([(.30, .08, .17, .030), (.292, .07, .23, .022), (.285, .02, .27, .002)], CLAW, 'foot_l', seg=7)
     head(S); arm(S)
     for i, (y, z, r_, w) in enumerate([(2.30, 2.92, .52, .045), (2.60, 3.16, .43, .034), (2.84, 3.40, .37, .04), (3.02, 3.60, .33, .03), (3.18, 3.80, .29, .034), (3.30, 4.02, .26, .028)]):
-        S.line('fold', [(r_ * math.sin(a) * .96, y - r_ * math.cos(a) * .72, z + r_ * math.cos(a) * .95) for a in np.linspace(-.3, 1.5, 7)], -.22 * w, w)
-    for i, (z, w) in enumerate([(.62, .05), (.84, .065), (1.06, .05), (1.30, .07), (1.54, .055), (1.78, .07), (2.0, .05)]): S.line('rib', [(.56, 2.72, z + .10), (.72, 2.36, z - .02), (.68, 1.95, z + .02), (.42, 1.62, z + .16)], .11 * w, w)
+        S.line('fold', [(r_ * math.sin(a) * .96, y - r_ * math.cos(a) * .72, z + r_ * math.cos(a) * .95) for a in np.linspace(-.3, 1.5, 7)], -.13 * w, 1.3 * w)
+    for i, (z, w) in enumerate([(.62, .06), (.84, .065), (1.06, .05), (1.30, .07), (1.54, .055), (1.78, .07), (2.0, .05)]): S.line('rib', [(.56, 2.72, z + .10), (.72, 2.36, z - .02), (.68, 1.95, z + .02), (.42, 1.62, z + .16)], .09 * w, 1.2 * w)
 
 def head(S):
     with S.at(HEAD, PITCH):
@@ -54,8 +54,8 @@ def head(S):
             S.tube('jaw', [(0, -.05, -.14, .13, .09, .09, 2.4), (0, -.09, .05, .180, .10, .15, 2.5, -.08), (0, -.095, .30, .158, .09, .125, 2.6), (0, -.075, .60, .112, .075, .090, 2.6), (0, -.055, .90, .080, .062, .068, 2.5), (0, -.050, 1.12, .064, .058, .060, 2.4), (0, -.050, 1.30, .084, .068, .072, 2.4), (0, -.050, 1.42, .080, .062, .066, 2.4), (0, -.048, 1.47, .062, .05, .054, 2.3)], 'jaw', .03, cap=(.06, .05))
         S.muscle('adductor', [(.19, -.02, .05), (.20, -.20, .10), (.165, -.42, .14)], .085, 'head', .07, flat=.62, tendon=.6); S.muscle('pterygoid', [(.11, -.44, .18), (.14, -.34, .0), (.12, -.18, -.14)], .10, 'jaw', .08, tendon=.6)
         # brow ridges, fluted midline crest, jugal, long nasal ridges
-        S.blob('postorbital', (.165, .155, .28), (.045, .026, .10), 'head', .08, pitch=6, yaw=-12); S.blob('lacrimal', (.125, .150, .47), (.036, .026, .09), 'head', .07, pitch=14, yaw=-10); S.blob('jugal', (.175, -.14, .30), (.035, .045, .17), 'head', .09, pitch=4, yaw=-14)
-        S.plate('crest', [(.34, .08), (.40, .20), (.50, .245), (.62, .225), (.76, .12), (.86, .02), (.6, .0)], (0, 0, 0), 'head', rim=.014, mid=.026, soft=.08, k=.05)
+        S.tube('postorbital', [(.165, .13, .18, .036, .026), (.180, .158, .28, .040, .034), (.170, .162, .38, .034, .030), (.145, .148, .46, .022, .02)], 'head', .05); S.tube('lacrimal', [(.155, .152, .41, .028, .026), (.120, .124, .50, .026, .026), (.085, .065, .63, .016, .016)], 'head', .05); S.blob('jugal', (.175, -.14, .30), (.035, .045, .17), 'head', .09, pitch=4, yaw=-14)
+        S.plate('crest', [(.32, .10), (.38, .18), (.44, .220), (.51, .232), (.59, .218), (.68, .172), (.77, .10), (.86, .02), (.6, .0)], (0, 0, 0), 'head', rim=.014, mid=.026, soft=.08, k=.05)
         for i in range(5): z = .44 + .07 * i; S.line('flute', [(.03, .06 - .02 * i, z + .02), (.022, .13 - .02 * i, z), (.012, .20 - .025 * i, z - .01)], .008, .018)
         S.line('maxilla', [(.13, .03, .60), (.105, -.03, .84), (.085, -.075, 1.06), (.075, -.10, 1.2)], .010, .03); S.blob('fossa', (.165, .0, .57), (.05, .05, .11), None, .06, 'sub', yaw=-10, pitch=10)
         r = np.random.default_rng(7)
@@ -64,7 +64,7 @@ def head(S):
         with S.at(JAW, OPEN):
             S.tube('mouth', [(0, .02, .14, .125, .08, .06, 2.6), (0, .02, .34, .122, .08, .10, 3), (0, .02, .62, .080, .08, .085, 3), (0, .02, .92, .050, .08, .070, 2.8), (0, .02, 1.12, .038, .08, .060, 2.6), (0, .02, 1.30, .054, .08, .060, 2.6), (0, .02, 1.39, .046, .07, .055, 2.4)], None, .012, 'sub', cap=(.05, .03))
             S.tube('tongue', [(0, -.055, .16, .06, .03, .04), (0, -.050, .42, .066, .03, .04), (0, -.045, .74, .040, .024, .03), (0, -.040, .98, .02, .015, .02)], 'jaw', .015)
-        eyelids(S, (.174, .095, .355), .045, (.90, .16, .36), brow=1.1)
+        eyelids(S, (.170, .095, .355), .054, (.90, .16, .36), brow=.7)
         S.blob('nostril', (.092, -.045, .90), (.022, .014, .036), None, .016, 'sub', pitch=14, yaw=-10); S.line('nostril_rim', [(.105, -.06, .84), (.10, -.022, .87), (.092, -.018, .92), (.088, -.045, .96)], .007, .014)
         S.line('lip', [(.19, -.24, .30), (.150, -.245, .48), (.116, -.242, .72), (.088, -.236, 1.00), (.076, -.225, 1.20), (.096, -.262, 1.35), (.094, -.270, 1.46), (.05, -.258, 1.56), (0, -.255, 1.585)], .010, .018, False)
         S.line('lip_groove', [(.20, -.19, .30), (.165, -.20, .48), (.124, -.20, .72), (.095, -.198, 1.00), (.082, -.19, 1.20), (.105, -.215, 1.35), (.103, -.222, 1.46), (.05, -.215, 1.575), (0, -.21, 1.59)], -.005, .014, False)
@@ -78,7 +78,7 @@ def teeth(S):
     for i, (x, z, l) in enumerate(up):
         l *= .85 + .15 * math.sin(i * 2.4); r = .009 + .075 * l; y = float(np.interp(z, [.3, 1.1, 1.24, 1.36, 1.52], [-.235, -.225, -.218, -.250, -.250])); S.horn([(x, y + .012, z, r), (x * 1.03, y - l * .5, z - .002, r * .74), (x * 1.02, y - l * .85, z - .010, r * .36), (x * 1.0, y - l, z - .016, .002)], TOOTH, 'head', up=(0, 0, 1), seg=6, rings=4)
     with S.at(JAW, OPEN):
-        lo = [(.020, 1.470, .07), (.050, 1.440, .075), (.078, 1.385, .115), (.080, 1.300, .125)] + [(float(np.interp(z, [.3, .6, .9, 1.2], [.136, .094, .063, .052])), z, l) for z, l in zip(np.linspace(1.22, .32, 13), [.12, .085, .09, .095, .09, .085, .08, .075, .07, .06, .055, .05, .04])]
+        lo = [(.020, 1.470, .07), (.050, 1.440, .075), (.078, 1.385, .070), (.080, 1.300, .080)] + [(float(np.interp(z, [.3, .6, .9, 1.2], [.136, .094, .063, .052])), z, l) for z, l in zip(np.linspace(1.22, .32, 13), [.09, .08, .09, .095, .09, .085, .08, .075, .07, .06, .055, .05, .04])]
         for i, (x, z, l) in enumerate(lo): l *= .9 + .12 * math.sin(i * 3.1); r = .008 + .07 * l; o = 1.0 if i < 2 else 1.42 if i < 4 else 1.62 if i == 4 else 1.05; S.horn([(x, -.012, z, r), (x * o, l * .5, z + .004, r * .74), (x * o * 1.02, l * .85, z, r * .36), (x * o, l, z - .006, .002)], TOOTH, 'jaw', up=(0, 0, 1), seg=6, rings=4)
 
 def arm(S):
@@ -114,21 +114,21 @@ def paint(T):
     fin = ~trunk * step(1.0, 1.25, np.abs(y - ax) / np.interp(-z, [1.6, 4.2, 5.6, 8], [.5, .26, .17, .03])) * body * T.skin
     n = T.noise(.7, 4); n2 = T.noise(2.6, 4, seed=2); warp = .6 * T.noise(.6, 3, seed=1)
     # flank: broken dark bars that lean back, finer towards the tail; tail fin barred to the edge
-    bars = np.sin(2 * math.pi * (z * .95 + .35 * (y - ax) + warp)); pat = step(.10, .75, bars + .8 * n2) * step(-.35, .35, up + .5 * n) * body * (1 - sail) * .72
-    d = skin(T, '#343a2c', '#706c4a', '#cbbf9c', pat, '#1f211d', scale=.026, wrinkle=1.0, feature=.55, mud='#4d4634', mud_height=.38, iris=('#c9a531', '#5a3a0a'), pupil=.13, slit=.0, rough=.64); c = d['color']
+    bars = np.sin(2 * math.pi * (z * .95 + .35 * (y - ax) + warp)); pat = step(-.1, .95, bars + .5 * n2) * step(-.35, .45, up + .4 * n) * body * (1 - sail) * .55
+    d = skin(T, '#51523a', '#857a56', '#cabd98', pat, '#30311f', scale=.026, wrinkle=.8, feature=.45, mud='#6b6048', mud_height=.32, grain=.38, iris=('#c9a531', '#5a3a0a'), pupil=.13, slit=.0, rough=.64); c = d['color']
     rib = step(.055, .015, T.dist('nspine')); g = T.noise(3.2, 4, seed=8); veins = T.noise(5.5, 5, ridged=True, seed=3, stretch=(1, .55, 1.3)) ** 2
     # sail: rust-red web, ochre towards the root, dark spines and edge, one pale broken band
-    web = mix(mix(np.tile(rgb('#6e6750'), (len(z), 1)), rgb('#705a47'), step(.12, .50, sv + .16 * n)), rgb('#54392f'), step(.55, .95, sv + .16 * n))
-    web = web * (1 + .30 * g - .30 * np.clip(veins, 0, 1))[:, None]; band = step(.10, .02, np.abs(sv - .62 - .05 * n - .03 * np.sin(z * 3))) * step(-.35, .25, T.noise(2.1, 3, seed=6)); web = mix(web, rgb('#c2a578') * (1 + .2 * g)[:, None], band * .6)
-    web = mix(web, rgb('#231e1a') * (1 + .5 * g)[:, None], np.clip(rib * .62 + step(.93, 1.0, sv + .03 * n2) * .8 + step(.45, .8, np.sin(2 * math.pi * (z * .85 + .3 * n)) + .5 * n2 - .4) * .45 * step(.75, .25, sv), 0, 1)); c[:] = mix(c, web, sail)
-    fb = step(-.35, .75, np.sin(2 * math.pi * (z * .95 + .25 * np.abs(y - ax)) + 3 * n) + 1.1 * n2) * .85; fw = mix(mix(np.tile(rgb('#66604c'), (len(z), 1)), rgb('#6d5341'), step(.15, .65, np.abs(y - ax) + .1 * n)), rgb('#2b2722'), fb) * (1 + .25 * g - .25 * np.clip(veins, 0, 1) - .22 * rib)[:, None]; c[:] = mix(c, fw, fin)
+    web = mix(mix(np.tile(rgb('#8f8866'), (len(z), 1)), rgb('#947453'), step(.12, .50, sv + .16 * n)), rgb('#7b4d3b'), step(.55, .95, sv + .16 * n))
+    web = web * (1 + .16 * g - .18 * np.clip(veins, 0, 1))[:, None]; band = step(.10, .02, np.abs(sv - .62 - .05 * n - .03 * np.sin(z * 3))) * step(-.35, .25, T.noise(2.1, 3, seed=6)); web = mix(web, rgb('#cfae82') * (1 + .2 * g)[:, None], band * .35)
+    web = mix(web, rgb('#4a382c') * (1 + .3 * g)[:, None], np.clip(rib * .40 + step(.90, 1.0, sv + .03 * n2) * .55 + step(.45, .8, np.sin(2 * math.pi * (z * .85 + .3 * n)) + .5 * n2 - .4) * .30 * step(.75, .25, sv), 0, 1)); c[:] = mix(c, web, sail)
+    fb = step(-.35, .75, np.sin(2 * math.pi * (z * .95 + .25 * np.abs(y - ax)) + 2 * n) + .7 * n2) * .60; fw = mix(mix(np.tile(rgb('#8a8361'), (len(z), 1)), rgb('#85634a'), step(.15, .65, np.abs(y - ax) + .1 * n)), rgb('#45402f'), fb) * (1 + .25 * g - .25 * np.clip(veins, 0, 1) - .22 * rib)[:, None]; c[:] = mix(c, fw, fin)
     thin = .26 * np.clip(sail * step(.02, .14, sh) + .8 * fin, 0, 1) * (1 - .75 * rib) * (1 - .35 * np.clip(veins, 0, 1));   # muscle and fat between the spines: only a hint of light comes through
     d['thin'] = thin; d['height'] = d['height'] * (1 - .62 * np.maximum(sail, fin)) - .0025 * np.clip(veins, 0, 1) * np.maximum(sail, fin); d['rough'] = d['rough'] - .10 * sail
     # head: dark eye stripe down the snout, red crest, pale speckled lips and throat
     head = T.region('head'); jaw = T.region('jaw'); w = 1 - T.mouth; R = rot(PITCH); q = (P * F32([1, 1, 1]) - F32(HEAD)) @ F32(R); q[:, 0] = np.abs(q[:, 0])
-    line = step(.055, .015, np.abs(q[:, 1] - np.interp(q[:, 2], [-.2, .355, .9, 1.5], [.10, .085, -.07, -.17])) + .02 * n2) * head * step(-.2, .1, q[:, 2]) * w; c[:] = mix(c, rgb('#17191a'), line * .62 * T.skin)
-    cr = step(.02, .07, q[:, 1] - np.interp(q[:, 2], [.3, .5, .8, .9], [.18, .12, .015, 0])) * step(.07, .04, q[:, 0]) * head * step(.30, .38, q[:, 2]) * step(.88, .78, q[:, 2]); c[:] = mix(c, mix(np.tile(rgb('#7e3a28'), (len(z), 1)), rgb('#a9713f'), step(.10, .2, q[:, 1])) * (1 + .4 * g)[:, None], cr * .85)
-    lip = step(.10, .03, T.dist('lip')) * np.clip(head + jaw, 0, 1) * w; spots = step(.55, .75, T.cells(.045, 1.)[0]) * step(.3, .6, T.cells(.045, 1.)[2]); c[:] = mix(c, rgb('#b9ab82') * (1 + .3 * T.noise(25, 3))[:, None], np.clip(lip * .7 + jaw * w * .45, 0, 1) * T.skin * (1 - line)); c[:] = c * (1 - .65 * spots * np.clip(head + jaw + .6 * T.region('neck*', 'throat') * step(.2, -.4, up), 0, 1) * w * T.skin)[:, None]
+    line = step(.055, .015, np.abs(q[:, 1] - np.interp(q[:, 2], [-.2, .355, .9, 1.5], [.10, .085, -.07, -.17])) + .02 * n2) * head * step(-.2, .1, q[:, 2]) * w; c[:] = mix(c, rgb('#2b2c25'), line * .55 * T.skin)
+    cr = step(.02, .07, q[:, 1] - np.interp(q[:, 2], [.3, .5, .8, .9], [.18, .12, .015, 0])) * step(.07, .04, q[:, 0]) * head * step(.30, .38, q[:, 2]) * step(.88, .78, q[:, 2]); c[:] = mix(c, mix(np.tile(rgb('#8a4a34'), (len(z), 1)), rgb('#b07c4c'), step(.10, .2, q[:, 1])) * (1 + .4 * g)[:, None], cr * .65)
+    lip = step(.10, .03, T.dist('lip')) * np.clip(head + jaw, 0, 1) * w; spots = step(.55, .75, T.cells(.045, 1.)[0]) * step(.3, .6, T.cells(.045, 1.)[2]); c[:] = mix(c, rgb('#b9ab82') * (1 + .3 * T.noise(25, 3))[:, None], np.clip(lip * .7 + jaw * w * .45, 0, 1) * T.skin * (1 - line)); c[:] = c * (1 - .38 * spots * np.clip(head + jaw + .25 * T.region('neck*', 'throat') * step(.2, -.4, up), 0, 1) * w * T.skin)[:, None]
     c[:] = mix(c, c * .12, step(.010, -.004, T.dist('nostril', False)) * T.skin); d['height'] *= (1 - .25 * head) * step(-.008, .028, T.dist('almond', False)); d['rough'] = d['rough'] - .10 * lip * T.skin
     return d
 

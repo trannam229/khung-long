@@ -6,8 +6,8 @@ from pteranodon import *
 REF, _trail, _paint, _trunk = mt.AN, pt.trail, mt.paint, pt.trunk
 class Flyer(Anatomy):
     """bones = humerus, radius, metacarpal, four phalanges; reach = stretch of the neck beyond neck2; rise = lift of the head; slim = neck radii."""
-    def __init__(a, bones, reach, rise, slim, fray, pitch):
-        super().__init__(k=1.5, back=1.3, neck=1.1, fat=1.18, leg=1.7, y=1.02, sweep=5, fray=fray); y = a.y; n0 = a.nz; t0 = .38
+    def __init__(a, bones, reach, rise, slim, pitch):
+        super().__init__(k=1.5, back=1.3, neck=1.1, fat=1.18, leg=1.7, y=1.02, sweep=5); y = a.y; n0 = a.nz; t0 = .38
         J = [REF.S, REF.E, REF.W, REF.M, REF.P1, REF.P2, REF.P3, REF.P4]; X = [a.S]
         for p, q, l in zip(J, J[1:], bones): X.append(X[-1] + l * unit(q - p))
         a.E, a.W, a.M, a.P1, a.P2, a.P3, a.P4 = X[1:]
@@ -31,8 +31,9 @@ def smooth(poly, n=48):
         x = i * m / n; j = int(x); t = x - j; a, b, c, d = (P[(j + k) % m] for k in (-1, 0, 1, 2)); o.append(tuple(.5 * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (3 * b - a - 3 * c + d) * t ** 3)))
     return o
 def trail(a, u, chord):
-    """Free edge of the wing: the chord of the Pteranodon at the same share of the arm, times chord(u)."""
-    at = lambda q: lerp_path(q.lead(), 400)[int(round(u * 399))][[0, 2]]; return at(a) + (_trail(REF, u) - at(REF)) * chord(u)
+    """Free edge of the wing: the chord of the Pteranodon at the same share of the arm, times chord(u); taken at a few stations, so the corners of the arm do not show in it."""
+    at = lambda q, t: np.array([np.interp(t * q.arc()[-1], q.arc(), [p[i] for p in q.lead()]) for i in (0, 2)]); U = [0, .08, .20, .34, .50, .64, .77, .87, .94, .975, 1]
+    return pchip(np.array(U), np.array([at(a, t) + (_trail(REF, t) - at(REF, t)) * chord(t) for t in U]), np.array([u]))[0]
 
 def eye(S, E, e, L):
     yaw = math.degrees(math.atan2(L[0], L[2])); S.blob('orbit', E + L * e * .85, (e * 1.5, e * 1.4, e * .9), None, .014, 'sub', yaw=yaw); S.blob('lids', E, e * 1.16, 'head', .010)
@@ -40,7 +41,7 @@ def eye(S, E, e, L):
 
 def sculpt(S, a, coat=1300):
     """mount.py's sculpt with fewer hairs and a coarser wing sheet: the file stays below 4 MB."""
-    with S.at(scale=a.k): trunk_(S, a); leg(S, a); arm(S, a); mt.head(S, a); details(S, a, 9); membranes(S, a, 48, 13)
+    with S.at(scale=a.k): trunk_(S, a); leg(S, a); arm(S, a); mt.head(S, a); details(S, a); membranes(S, a, 48, 13)
     hair(S, a, coat, length=(.024, .050), width=.0015, zone=lambda P, N: step(a.nz(.50), a.nz(.20), P[:, 2]) * step(.80, .35, N[:, 1]) * step(a.z(-.60), a.z(-.40), P[:, 2]))
 def setup(a, pal, head, chord):
     mt.AN, mt.s_, mt.PAL, mt.head, pt.trail = a, a.s, dict(mt.PAL, **pal), head, lambda q, u: trail(q, u, chord)

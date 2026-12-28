@@ -2,11 +2,10 @@
 // Three builds share this file: winged animals ('mount'), the flippered plesiosaur ('mount_sea') and any species with a <species>_gear.glb ('ride_<species>', on land or in the sea).
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { MOVES } from './strikes.js';
+import { createRider } from './rider.js';
 
 const RAD = Math.PI / 180, MAX_RATE = 2.2, BOW = 1.9;                                      // BOW: metres that a head with a rider on it goes down to duck
-const ramp = (a, b, x) => { x = Math.min(1, Math.max(0, (x - a) / (b - a))); return x * x * (3 - 2 * x); };
-/** 0 before a, up to 1 at b, holds to c, back to 0 at d. */
-const pulse = (x, a, b, c, d) => ramp(a, b, x) * (1 - ramp(c, d, x));
 
 /** Leather, cloth and metal: the skin program without skin tint and glow, with metalness from the blue channel. */
 function gearMaterial(skinMaterial, src, meta, leather) {
@@ -48,38 +47,6 @@ function bridle(skin, at, [skull, snout], h, leather) {
   const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: '#4b2a18', roughness: 0.62, normalMap: leather })); m.name = 'bridle'; m.receiveShadow = true; return m;
 }
 
-// Skill moves: angles in degrees over the whole neck / spine / head / jaw, + x = nose down. u = 0..1 over the time of the move. turn(part, x, y, z) spreads an angle over the bones of a part; missing parts are skipped.
-const STRIKES = {
-  bite(u, turn) {                                                                          // coil, lunge with the head thrown up and the jaws open, shut at 55 %, shake
-    const back = pulse(u, 0, 0.16, 0.22, 0.40), out = pulse(u, 0.20, 0.44, 0.72, 1), jaw = pulse(u, 0.10, 0.34, 0.47, 0.55), shut = pulse(u, 0.49, 0.56, 0.62, 0.86), shake = Math.sin(u * 62) * pulse(u, 0.55, 0.62, 0.76, 0.95);
-    turn('spine', 2 * out - 2 * back, 0, 0); turn('neck', 5 * out - 8 * back, 9 * shake, 0); turn('head', -22 * jaw + 3 * shut - 4 * back, 12 * shake, 9 * shake); turn('jaw', 40 * jaw, 0, 0);
-  },
-  ram(u, turn, sink) {                                                                     // horns level and held, then tossed up
-    const low = pulse(u, 0, 0.22, 0.58, 0.74), toss = pulse(u, 0.60, 0.76, 0.82, 1), shake = Math.sin(u * 75) * pulse(u, 0.2, 0.3, 0.5, 0.62);
-    turn('spine', 4 * low - 5 * toss, 0, 0); turn('neck', 14 * low - 14 * toss, 0, 0.8 * shake); turn('head', -3 * low - 16 * toss, 0, 1.2 * shake); sink(0.01 * low);
-  },
-  horn(u, turn) {                                                                          // head thrown up, long call through the crest
-    const up = pulse(u, 0, 0.20, 0.82, 1), v = Math.sin(u * 140) * pulse(u, 0.2, 0.3, 0.7, 0.85);
-    turn('spine', -4 * up, 0, 0); turn('neck', -15 * up, 0.8 * v, 0); turn('head', -4 * up, 0, 0.8 * v); turn('jaw', (15 + 1.5 * v) * pulse(u, 0.16, 0.28, 0.74, 0.88), 0, 0);
-  },
-  pounce(u, turn, sink) {                                                                  // crouch, then everything stretches forward
-    const low = pulse(u, 0, 0.20, 0.28, 0.44), long = pulse(u, 0.32, 0.50, 0.80, 1);
-    turn('spine', 5 * low - 6 * long, 0, 0); turn('neck', -12 * low + 22 * long, 0, 0); turn('head', 8 * low - 14 * long, 0, 0); turn('jaw', 24 * pulse(u, 0.36, 0.52, 0.76, 0.86), 0, 0); turn('tail', -10 * low + 8 * long, 0, 0); sink(0.03 * low);
-  },
-  stomp(u, turn, sink) {                                                                   // the front rears up, hangs, and comes down on both forefeet
-    const up = pulse(u, 0, 0.34, 0.44, 0.56), hit = pulse(u, 0.50, 0.58, 0.64, 0.90);
-    turn('hips', -9 * up + 2.5 * hit, 0, 0); turn('thigh', 9 * up - 2.5 * hit, 0, 0); turn('spine', -4 * up + 2 * hit, 0, 0); turn('foreleg', -34 * up, 0, 0); turn('foreshin', 46 * up, 0, 0); turn('neck', 12 * hit - 5 * up, 0, 0); turn('head', 6 * up - 4 * hit, 0, 0); sink(0.012 * hit);
-  },
-  sprint(u, turn, sink) { const w = pulse(u, 0, 0.12, 0.86, 1); turn('spine', 4 * w, 0, 0); turn('neck', 13 * w, 0, 0); turn('head', -13 * w, 0, 0); turn('tail', -5 * w, 0, 0); sink(0.015 * w); },
-  gust(u, turn) {                                                                          // both wings high, one huge stroke down and forward
-    const up = pulse(u, 0, 0.30, 0.36, 0.52), dn = pulse(u, 0.38, 0.58, 0.68, 1);
-    turn('arm', 0, -10 * dn, 34 * up - 40 * dn); turn('elbow', 0, 0, 12 * up - 10 * dn); turn('wrist', 0, 0, 10 * up - 12 * dn); turn('spine', -4 * up + 6 * dn, 0, 0); turn('neck', -8 * up + 6 * dn, 0, 0); turn('jaw', 16 * pulse(u, 0.34, 0.46, 0.62, 0.8), 0, 0);
-  },
-  dive(u, turn) { const w = pulse(u, 0, 0.16, 0.84, 1); turn('arm', 0, 22 * w, 5 * w); turn('elbow', 0, -34 * w, 0); turn('finger', 0, 40 * w, 0); turn('neck', 9 * w, 0, 0); turn('head', -5 * w, 0, 0); },
-  whirl(u, turn) { const w = pulse(u, 0, 0.15, 0.85, 1), a = u * Math.PI * 4, c = Math.cos(a), s = Math.sin(a); turn('arm', 6 * s * w, 16 * c * w, 26 * s * w); turn('wrist', 0, 6 * c * w, 14 * Math.sin(a - 0.7) * w); turn('neck', -4 * s * w, 0, 0); turn('front', 8 * s * w, 16 * c * w, 26 * s * w); },
-  spin(u, turn) { const w = pulse(u, 0, 0.14, 0.84, 1); turn('front', 6 * w, 48 * w, -8 * w); turn('fronttip', 0, 12 * w, 0); turn('rear', 0, 34 * w, 0); turn('neck', 3 * w, 0, 0); turn('tail', 0, 14 * w * Math.sin(u * 40), 0); },
-};
-
 export function createMount(d, src, proxy, leather, skinMaterial, inPass, sphere) {
   const winged = !!d.bones.wing_l1;                                                        // asked before the tack adds its own bones: the plesiosaur wears the gear of the winged mount
   const b = d.bones, { scale = 1, pose = {} } = src.parent.userData.ride ?? {}, ground = !d.actions.fly, sea = ground && !!d.actions.swim, gait = sea ? d.actions.swim : d.actions.run;   // gait: the clip that carries a ground or sea species
@@ -92,17 +59,17 @@ export function createMount(d, src, proxy, leather, skinMaterial, inPass, sphere
   const caster = new THREE.SkinnedMesh(proxy.geometry, mesh.material); caster.name = 'gear-shadow'; caster.bind(mesh.skeleton, mesh.bindMatrix);
   inPass(mesh, sphere, (shadow) => !shadow); inPass(caster, sphere, (shadow) => shadow); d.object.add(mesh, caster);
   const skins = []; d.object.traverse((o) => { if (o.isSkinnedMesh) skins.push(o); });
-  let object = d.object, meta = d.meta;
-  if (ground) { object = new THREE.Group(); object.name = d.id; d.object.scale.setScalar(scale); object.add(d.object); meta = { ...meta, scale, length: meta.length * scale, height: meta.height * scale, runSpeed: meta.runSpeed * scale, walkSpeed: meta.walkSpeed * scale }; }
+  let meta = d.meta; const object = new THREE.Group(), tilt = new THREE.Group(); object.name = d.id; object.add(tilt); tilt.add(d.object);                      // tilt: turns and leaps of the whole animal in a skill
+  if (ground) { d.object.scale.setScalar(scale); meta = { ...meta, scale, length: meta.length * scale, height: meta.height * scale, runSpeed: meta.runSpeed * scale, walkSpeed: meta.walkSpeed * scale }; }
 
   const pick = (...names) => names.map((n) => b[n]).filter(Boolean), series = (p, n = 9) => pick(...Array.from({ length: n }, (_, i) => p + (i + 1))), pair = (l, r = l.replace('_l', '_r')) => pick(l, r);
   const s = { bank: 0, pitch: 0, flap: 0, lean: 0, air: 0, low: 0, bow: 0 }, neck = series('neck'), tail = series('tail'), spine = series('spine'), L = winged ? series('wing_l', 4) : [], R = winged ? series('wing_r', 4) : [];
   const front = [1, 2, 3].flatMap((i) => pair(`front${i}_l`)), rear = [1, 2, 3].flatMap((i) => pair(`rear${i}_l`));
   const webs = winged ? [2, 3, 4, 5, 6].flatMap((i) => pair(`web${i}_l`)) : [], joint = (i) => (L[i] && R[i] ? [L[i], R[i]] : []);
   // Parts of a skill move. Left and right mirror each other: y and z change sign on the right side.
-  const PART = { neck, tail, spine, head: [b.head], jaw: pick('jaw'), arm: joint(0), elbow: joint(1), wrist: joint(2), finger: joint(3), front: front.slice(0, 2), fronttip: front.slice(2, 4), rear: rear.slice(0, 2), hips: [b.hips], thigh: pick('thigh_l', 'thigh_r', 'leg1_l', 'leg1_r'), foreleg: pick('arm1_l', 'arm1_r'), foreshin: pick('arm2_l', 'arm2_r') }, BOTH = { arm: 1, elbow: 1, wrist: 1, finger: 1, front: 1, fronttip: 1, rear: 1, thigh: 1, foreleg: 1, foreshin: 1 };
+  const PART = { neck, tail, spine, head: [b.head], jaw: pick('jaw'), arm: joint(0), elbow: joint(1), wrist: joint(2), finger: joint(3), front: front.slice(0, 2), fronttip: front.slice(2, 4), rear: rear.slice(0, 2), hips: [b.hips], thigh: pick('thigh_l', 'thigh_r', 'leg1_l', 'leg1_r'), shin: pick('shin_l', 'shin_r', 'leg2_l', 'leg2_r'), foot: pick('foot_l', 'foot_r', 'leg3_l', 'leg3_r'), foreleg: pick('arm1_l', 'arm1_r'), foreshin: pick('arm2_l', 'arm2_r'), uparm: ground ? pair('uparm_l') : [], forearm: ground ? pair('forearm_l') : [], hand: ground ? pair('hand_l') : [] /* on a winged mount these two are the rider's */ }, ONE = { neck: 1, tail: 1, spine: 1, head: 1, jaw: 1, hips: 1 };
   // The mixer skips tracks whose value did not change, so the clip's own pose is kept here and restored before every step: offsets never pile up.
-  const moved = [...new Set([...neck, b.head, ...PART.jaw, ...L, ...R, ...webs, ...front, ...rear, ...spine, ...tail, b.hips, ...PART.thigh, ...PART.foreleg, ...PART.foreshin])], clip = moved.map((x) => x.quaternion.clone()), hips = b.hips, hipY = { v: hips.position.y };
+  const moved = [...new Set([...Object.values(PART).flat(), ...L, ...R, ...webs, ...front, ...rear])], clip = moved.map((x) => x.quaternion.clone()), hips = b.hips, hipY = { v: hips.position.y };
   // The seat changes the carriage of the neck for good (crest and horns below the horizon): degrees per bone from the gear file.
   const carriage = Object.entries(crown ? {} : pose).filter(([n]) => b[n]).map(([n, v]) => [b[n], new THREE.Quaternion().setFromEuler(new THREE.Euler(v[0] * RAD, v[1] * RAD, v[2] * RAD, 'YXZ'))]), still = new THREE.Vector3(), now = new THREE.Vector3(), q0 = new THREE.Quaternion(), q1 = new THREE.Quaternion(), q2 = new THREE.Quaternion();
   // The long neck of a species with the rider on its head: k = 0 carried high, 1 bowed low. drops: metres the seat has come down at k = 0, 1/8 .. 1.
@@ -113,16 +80,22 @@ export function createMount(d, src, proxy, leather, skinMaterial, inPass, sphere
   if (crown) { const top = drops[0]; for (let i = 0; i <= 8; i++) drops[i] = top - drops[i]; } else if (ground) { object.updateMatrixWorld(true); seatAt(still); }
   const restore = () => { for (let i = 0; i < moved.length; i++) moved[i].quaternion.copy(clip[i]); hips.position.y = hipY.v; }, keep = () => { for (let i = 0; i < moved.length; i++) clip[i].copy(moved[i].quaternion); hipY.v = hips.position.y; };
   const ease = (k, to, dt, r) => { s[k] += ((to ?? 0) - s[k]) * (1 - Math.exp(-dt * r)); };
-  const turn = (part, x, y, z) => { const a = PART[part], n = a.length; if (!n) return; if (BOTH[part]) { a[0].rotateX(x * RAD); a[0].rotateY(y * RAD); a[0].rotateZ(z * RAD); a[1].rotateX(x * RAD); a[1].rotateY(-y * RAD); a[1].rotateZ(-z * RAD); } else for (let i = 0; i < n; i++) { a[i].rotateX(x * RAD / n); a[i].rotateY(y * RAD / n); a[i].rotateZ(z * RAD / n); } };
+  const turn = (part, x, y, z, only = 0) => { const a = PART[part], n = a.length; if (!n) return; if (ONE[part]) for (let i = 0; i < n; i++) { a[i].rotateX(x * RAD / n); a[i].rotateY(y * RAD / n); a[i].rotateZ(z * RAD / n); } else for (let i = 0; i < 2; i++) { const m = i ? -1 : 1; if (only === -m) continue; a[i].rotateX(x * RAD); a[i].rotateY(m * y * RAD); a[i].rotateZ(m * z * RAD); } };
   const sink = (share) => { hips.position.y -= share * (d.meta.height ?? 2); };             // the body goes down by a share of the animal's height
-  const hit = { fn: null, t: 0, secs: 1 }, WING = [0.16, 0.08, 0.05, 0.04], nk = neck.length, n4 = 4 / nk;
-  let t = 0, state = '';
+  // Skill: blows that are still running (a new one starts while the last one swings out), the stance between them, and what both do to the whole body (metres, degrees).
+  const blows = [], guard = { move: null, on: false, w: 0, t: 0, a: 0, from: 0 }, shift = new THREE.Vector3(), lean3 = new THREE.Vector3(), spinE = new THREE.Euler(0, 0, 0, 'YXZ'), middle = new THREE.Vector3(0, hips.position.y * (ground ? scale : 1), 0);
+  const P = { turn, sink, grip: false, body(x, y, z, rx, ry, rz) { shift.x += x * meta.length; shift.y += y * meta.length; shift.z += z * meta.length; lean3.x += rx; lean3.y += ry; lean3.z += rz; } };
+  const WING = [0.16, 0.08, 0.05, 0.04], nk = neck.length, n4 = 4 / nk;
+  // The rider's body belongs to the saddle like the gloves and sleeves: it is placed by the left hand, so that its arms end where the sleeves begin.
+  const rider = createRider(leather), wrist = (ground ? b.rider_hand_l : b.hand_l).position, k1 = ground ? 1 / scale : 1; rider.object.position.set(0, wrist.y + 0.26 * k1, wrist.z - 0.37 * k1); rider.object.scale.setScalar(k1); b.saddle.add(rider.object);
+  let t = 0, state = '', acts = null;
   const mount = {
+    film: 0,                                                                               // 0 = seen from the saddle, 1 = from outside, set by rig.js: only then the body may leave its place under the rider's eye
     perch: crown ? new THREE.Vector3() : null, bow: 0,                                     // how far the head that carries the rider is from its rest position; metres of it that the neck is bowed on purpose
     object, pov: d.object.getObjectByName('POV'), bones: b, meta, actions: sea ? { ...d.actions, fly: gait } : d.actions, mixer: d.mixer,
     /** Ground species have no jump and duck clips: the gallop slows down or runs on while update() tucks the body. */
     play(name, opt = {}) {
-      restore(); state = name;                                                             // the first play() already steps the mixer
+      restore(); state = name; acts = null;                                                             // the first play() already steps the mixer
       if (!ground) d.play(name, opt);
       else if (sea) d.play(name === 'glide' && d.actions.glide ? 'glide' : d.actions[name] ? name : 'swim', opt);
       else if (name === 'jump') { if (d.actions.run.isRunning()) d.actions.run.timeScale = 0.35; else d.play('run', { ...opt, rate: 0.35 }); }
@@ -130,8 +103,16 @@ export function createMount(d, src, proxy, leather, skinMaterial, inPass, sphere
       else { const loop = d.actions[name] ? name : 'run'; d.play(loop, { ...opt, rate: Math.min(MAX_RATE, opt.rate ?? 1) }); }
       keep(); return this;
     },
-    /** A skill move on top of the clip, eased in and out over secs: see STRIKES. Unknown kinds do nothing. */
-    strike(kind, secs = 1) { const fn = Object.hasOwn(STRIKES, kind) ? STRIKES[kind] : null; if (fn) { hit.fn = fn; hit.t = 0; hit.secs = Math.max(0.1, secs); } return this; },
+    /** One blow of a skill move (strikes.js) on top of the clip. at: seconds until it has to land, side: 1 = from the left. Unknown kinds do nothing. */
+    strike(kind, { at, side = 1 } = {}) {
+      const m = Object.hasOwn(MOVES, kind) ? MOVES[kind] : null; if (!m) return this; const wind = m.secs * m.hit; if (blows.length > 2) blows.shift(); blows.push({ m, u: 0, side, rate: m.hit / Math.min(wind * 2.6, Math.max(0.16, at ?? wind)) });
+      if (m.clip && !ground && state !== m.clip && d.actions[m.clip]) { acts = state; restore(); d.play(m.clip, { fade: 0.14 }); keep(); } return this;   // on the ground the wings open for the stroke
+    },
+    /** The blow that is under way lands now. */
+    impact() { const h = blows.at(-1); if (h && h.u < h.m.hit) h.u = h.m.hit; },
+    /** The stance of a skill, for as long as it lasts; null ends it. */
+    stance(kind) { const m = kind && MOVES[kind]; if (m) { if (guard.move !== m || !guard.on) guard.a = guard.t = 0; guard.move = m; } else if (guard.on) guard.from = guard.a; guard.on = !!m; if (!m) P.grip = false; },
+    grip(v) { P.grip = v; },
     /** A coat of src/skins.js on the animal; tack and rider keep theirs. */
     skin(id) { d.skin(id); return this; },
     /** Smoothed inputs: bank (+ right), pitch (+ up), lean -1..1, flap 0..1, bow: metres by which a head with a rider on it is carried lower than it could be. */
@@ -139,7 +120,8 @@ export function createMount(d, src, proxy, leather, skinMaterial, inPass, sphere
       for (const m of skins) m.frustumCulled = true;                                       // the game switches culling off for the mount, but culling is what separates view and shadow meshes
       ease('bank', bank, dt, 7); ease('pitch', pitch, dt, 6); ease('flap', flap, dt, 10); ease('lean', lean, dt, 7); t += dt;
       if (d.actions.fly) d.actions.fly.timeScale = 1 + 0.7 * s.flap;
-      restore(); d.update(dt); keep();
+      if (acts !== null && !blows.length) mount.play(acts, { fade: 0.2 });
+      tilt.position.set(0, 0, 0); tilt.quaternion.identity(); shift.set(0, 0, 0); lean3.set(0, 0, 0); restore(); d.update(dt); keep();
       // Bones have identity rest rotation: X = nose down, Y = left, Z = roll. The animal looks into the turn, so the beak shows beside the crest.
       for (let i = 0; i < carriage.length; i++) carriage[i][0].quaternion.multiply(carriage[i][1]);
       if (ground) {
@@ -160,12 +142,17 @@ export function createMount(d, src, proxy, leather, skinMaterial, inPass, sphere
           for (const x of tail) { x.rotateY(s.bank * 0.12); x.rotateX(s.pitch * 0.05); }
         }
       }
-      if (hit.fn) { hit.t += dt; const u = Math.min(1, hit.t / hit.secs); hit.fn(u, turn, sink); if (u >= 1) hit.fn = null; }
+      guard.w += ((guard.on ? 1 : 0) - guard.w) * (1 - Math.exp(-dt * 7)); guard.t += dt;
+      if (guard.move?.rate) { if (guard.on) guard.a += dt * guard.move.rate; else guard.a += (Math.ceil(guard.from - 0.15) - guard.a) * (1 - Math.exp(-dt * 7)); }        // a spin ends on a full turn
+      if (guard.w > 0.004) guard.move?.hold?.(guard.w, guard.t, P, guard.a);
+      for (const h of blows) { h.u += dt * (h.u < h.m.hit ? h.rate : 1 / h.m.secs); if (h.u < 1) h.m.strike(h.u, P, h.side); } for (let i = blows.length; i--;) if (blows[i].u >= 1) blows.splice(i, 1);
       if (crown) { object.getWorldQuaternion(q0); b.head.getWorldQuaternion(q1).premultiply(q0.invert()).slerp(q2.identity(), 0.65); b.head.parent.getWorldQuaternion(q2).premultiply(q0); b.head.quaternion.copy(q2.invert().multiply(q1)); } // whatever the neck does, the head stays nearly level under the rider
       if (ground) {                                                                        // the rider's eye does not follow the saddle: most of the sway of a big body is taken out under it
         seatAt(now).sub(d.object.position); mount.perch?.subVectors(now, still);               // on the head it is held completely: rig.js moves the eye along with the perch
-        d.object.position.subVectors(still, now).multiplyScalar(crown ? 1 : 0.85);
+        d.object.position.subVectors(still, now).multiplyScalar((crown ? 1 : 0.85) * (1 - mount.film)); // from outside the feet stay on the ground
       }
+      rider.object.visible = mount.film > 0.3; if (rider.object.visible) rider.update(dt);
+      if (mount.film > 0) { tilt.quaternion.slerp(q0.setFromEuler(spinE.set(lean3.x * RAD, lean3.y * RAD, lean3.z * RAD)), mount.film); tilt.position.copy(shift).multiplyScalar(mount.film).add(middle).sub(now.copy(middle).applyQuaternion(tilt.quaternion)); }
     },
   };
   return mount;
