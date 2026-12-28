@@ -48,7 +48,7 @@
     & b { font: 400 1.6em/1.15 var(--serif); color: var(--bone); } & span { font-size: .92em; }
     &:is(:hover, :focus-visible) { color: var(--bone); translate: .4em 0; & b { color: #ffc46e; } &::before { scale: 1; } } &:active { translate: .2em 0; } }
   & .main button { display: grid; gap: .15em; & b { font-size: 2.5em; } } & .main + li:not(.main) { margin-top: 1em; } }
-.ui .top { position: absolute; top: clamp(1rem, 3.6vh, 2.6rem); right: clamp(1.2rem, 3vw, 3.4rem); display: flex; align-items: center; gap: 2em; pointer-events: auto; }
+.ui .top { position: absolute; top: clamp(1rem, 3.6vh, 2.6rem); right: clamp(1.2rem, 3vw, 3.4rem); display: flex; align-items: center; gap: 2em; pointer-events: auto; & .txt { white-space: nowrap; } }
 .ui .purse { display: flex; align-items: center; gap: .45em; text-shadow: var(--halo); & b { font: 400 2em/1 var(--serif); font-variant-numeric: lining-nums tabular-nums; } & .ic { width: 2.1em; height: 2.1em; filter: drop-shadow(0 0 3px #0b1410); } }
 .ui .back { display: flex; align-items: center; gap: .5em; & .ic { width: 1.1em; height: 1.1em; } }
 .ui [aria-disabled=true] { cursor: not-allowed; }
@@ -192,7 +192,7 @@
   .ui .menu { background: linear-gradient(0deg, #0d1813f7 0, #0d1813e6 52%, #0d181300 78%); }
   .ui .menu .menu-in { left: 1.25rem; right: 1.25rem; width: auto; top: auto; bottom: max(1.25rem, env(safe-area-inset-bottom)); translate: none; gap: .9em; & .go[type=submit] { width: 100%; } }
   .ui .menu h1 { font-size: min(11.5vw, 7vh); white-space: nowrap; & br { display: none; } } .ui .list { gap: 0; & .main b { font-size: 1.9em; } & b { font-size: 1.35em; } & .main + li:not(.main) { margin-top: .3em; } }
-  .ui .top { left: 1.25rem; right: 1.25rem; justify-content: space-between; & .vol input { width: 5.4em; } } .ui .purse b { font-size: 1.6em; }
+  .ui .top { left: 1.25rem; right: 1.25rem; justify-content: space-between; gap: 1em; & .vol input { width: 5.4em; } } .ui .purse b { font-size: 1.6em; }
   .ui .opts { gap: .6em .9em; } .ui .seg span { padding: 0 .6em; } .ui .seg .ic { display: none; } .ui .note { line-height: 1.6; font-size: .86em; } .ui .does { min-height: 4.2em; }
   .ui .menu :is(.lands-in, .rides-in, .coats > div) { display: flex; overflow-x: auto; scroll-snap-type: x proximity; scrollbar-width: none; margin-inline: -1.25rem; padding: 4px 1.25rem; & > * { flex: none; scroll-snap-align: center; } } .ui .lands-in label:nth-child(n) { width: 7.8em; aspect-ratio: 16/9; } .ui .rides-in > * { width: 4.9em; } .ui .coats label { width: 6.4em; }
   .ui:has(.menu:not([hidden])) .toast { left: 50%; }
@@ -215,6 +215,7 @@
   .ui .chart { min-height: 38em; & li { width: 29%; & b { font-size: 1.05em; } } }
   .ui .book { grid-template-columns: 1fr; & .big-pic { height: 24vh; } } .ui .plates { grid-template-columns: 1fr 1fr; }
 }
+@media (max-width: 480px) { .ui .purse span { position: absolute; clip-path: inset(50%); } .ui .top { & > :not(.vol) { flex: none; } & .vol, & .vol input { min-width: 0; } } }   /* room for the language button: the coin says "coins", the slider gives way */
 @media (prefers-reduced-motion: reduce) { .ui * { transition-duration: .01s !important; } .ui :is(.scr, .species) { transition-duration: .3s !important; transition-property: opacity, display !important; } }
 @media (max-height: 780px) and (orientation: portrait) { .ui .menu .menu-in { gap: .6em; } .ui .menu .note, .ui .list li:not(.main) span { display: none; } }
 @media (max-height: 520px) and (orientation: landscape) {   /* phone held sideways */

@@ -42,7 +42,9 @@ Lúc đầu chỉ xuất phát được từ Sông Rừng Rậm; vùng chưa m�
 
 ## Ngôn ngữ
 
-Mặc định là tiếng Anh. Người mở trò chơi từ Việt Nam thấy tiếng Việt: Vercel nhận ra quốc gia theo địa chỉ IP, luật trong `vercel.json` đặt cookie `lang=vi` (một ngày). Chọn thẳng bằng link: `?lang=vi` hoặc `?lang=en`. Trên máy của bạn không có Vercel nên luôn là tiếng Anh, trừ khi thêm `?lang=vi`. Hai bản dịch nằm cạnh nhau trong mã nguồn: `tr('Jump', 'Nhảy')` (`src/lang.js`). Trang `/admin` luôn là tiếng Việt.
+Mặc định là tiếng Anh. Người mở trò chơi từ Việt Nam thấy tiếng Việt: Vercel nhận ra quốc gia theo địa chỉ IP, luật trong `vercel.json` trả về `vi.html` thay cho `en.html`. Người chơi đổi ngôn ngữ bằng nút ở góc trên menu chính; lựa chọn được nhớ trong trình duyệt và thắng quốc gia. Link `?lang=vi` hoặc `?lang=en` thắng tất cả. Trên máy của bạn không có Vercel nên mặc định luôn là tiếng Anh. Hai bản dịch nằm cạnh nhau trong mã nguồn: `tr('Jump', 'Nhảy')` (`src/lang.js`). Trang `/admin` luôn là tiếng Việt.
+
+Tiêu đề, mô tả và ảnh xem trước khi chia sẻ link cũng có hai bản. `index.html` viết tiếng Anh, phần tiếng Việt nằm trong `tools/pages.js`; `npm run build` tạo ra cả hai trang. Facebook và các mạng khác đọc link từ máy chủ của họ, thường ở ngoài Việt Nam, nên link trần cho bản tiếng Anh. Muốn bản xem trước tiếng Việt, chia sẻ `https://go-dino.vercel.app/?lang=vi`; người chơi tiếng Việt chép link trên thanh địa chỉ là đã có sẵn phần này.
 
 ## Đặt camera
 
@@ -56,7 +58,7 @@ Mặc định là tiếng Anh. Người mở trò chơi từ Việt Nam thấy t
 
 Hình từ camera được xử lý ngay trên máy, trong bộ nhớ, không lưu và không gửi đi đâu. Điểm số và bộ sưu tập nằm trong `localStorage` của trình duyệt.
 
-Bản trên Vercel đếm lượt xem trang bằng [Vercel Web Analytics](https://vercel.com/docs/analytics/privacy-policy), không dùng cookie bên thứ ba. Cookie duy nhất của trò chơi là `lang`, chỉ ghi ngôn ngữ. Trò chơi cũng gửi số liệu ẩn danh về máy chủ của chính nó: một mã ngẫu nhiên cho mỗi trình duyệt, giờ chơi, thời lượng, vùng đất, thú cưỡi, kiểu chơi, cách điều khiển, điểm, xu, số lần va chạm, những gì đã mở khóa, độ mượt, thời gian tải và máy có cảm ứng hay không. Không gửi hình camera, tư thế, tên hay địa chỉ IP. Trình duyệt bật Global Privacy Control thì không gửi gì.
+Bản trên Vercel đếm lượt xem trang bằng [Vercel Web Analytics](https://vercel.com/docs/analytics/privacy-policy), không dùng cookie. Trò chơi cũng gửi số liệu ẩn danh về máy chủ của chính nó: một mã ngẫu nhiên cho mỗi trình duyệt, giờ chơi, thời lượng, vùng đất, thú cưỡi, kiểu chơi, cách điều khiển, điểm, xu, số lần va chạm, những gì đã mở khóa, độ mượt, thời gian tải và máy có cảm ứng hay không. Không gửi hình camera, tư thế, tên hay địa chỉ IP. Trình duyệt bật Global Privacy Control thì không gửi gì.
 
 ## Trang số liệu
 

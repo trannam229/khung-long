@@ -7,7 +7,7 @@ import { emit, on } from '../bus.js';
 import { PICTO, ICON, biomePic, speciesPic, mountPic } from './art.js';
 import { drawCamera } from './skeleton.js';
 import { contours } from './contours.js';
-import { tr, LOCALE } from '../lang.js';
+import { tr, LOCALE, switchLang } from '../lang.js';
 
 const NEST = tr('Pterosaur Nest', 'Tổ Dực Long');
 const num = new Intl.NumberFormat(LOCALE);
@@ -85,7 +85,7 @@ export function createUI(root) {
     <fieldset class="strip"><legend class="vh">${tr('Choose a mount to view', 'Chọn thú cưỡi để xem')}</legend><div data-f="strip"></div></fieldset>
   </section>
 
-  <div class="top" hidden><p class="purse">${ICON.coin}<b data-f="purse">0</b><span>${tr('coins', 'xu cổ')}</span></p><label class="vol">${ICON.sound}<span class="vh">${tr('Volume', 'Âm lượng')}</span><input type="range" min="0" max="1" step="0.05" data-vol></label></div>
+  <div class="top" hidden><p class="purse">${ICON.coin}<b data-f="purse">0</b><span>${tr('coins', 'xu cổ')}</span></p><button type="button" class="txt" data-lang lang="${tr('vi', 'en')}">${tr('Tiếng Việt', 'English')}</button><label class="vol">${ICON.sound}<span class="vh">${tr('Volume', 'Âm lượng')}</span><input type="range" min="0" max="1" step="0.05" data-vol></label></div>
 
   <section class="scr cal" data-s="calibrate" tabindex="-1" hidden>
     <div class="cal-in" aria-live="polite"><div class="sign" data-f="calp"></div><div><h2 data-f="calt"></h2><p data-f="cald"></p><button type="button" class="go near" data-act="near" hidden>${tr('Play here anyway', 'Cứ chơi ở đây')}</button></div></div>
@@ -127,7 +127,7 @@ export function createUI(root) {
 
   const $ = (s) => root.querySelector(s), F = Object.fromEntries([...root.querySelectorAll('[data-f]')].map((e) => [e.dataset.f, e]));
   const screens = Object.fromEntries([...root.querySelectorAll('.scr')].map((e) => [e.dataset.s, e])), form = $('#menu-f'), dlg = $('dialog'), cam = $('.cam'), g = cam.getContext('2d');
-  const el = { line: $('.line'), me: $('.me'), done: $('.done'), lives: $('.lives'), eggs: [...root.querySelectorAll('.lives .ic')], score: $('.score'), alt: $('.alt'), altBar: $('.alt i'), amber: $('.amber'), species: $('.species'), away: $('.away'), prompt: $('.prompt'), forks: $('.forks'), fk: [...root.querySelectorAll('.fk')], toast: $('.toast'), count: $('.count'), pauNote: $('.pau-n'), near: $('.near'), top: $('.top'), all: $('[data-all]'), buy: $('[data-buy]'), rideIt: $('[data-ride]'), load: $('.load progress'), loadText: $('.load-t'), lessons: $('.lessons'), skip: $('[data-act=skip]'), skill: $('.skill'), ring: $('.skill progress') };
+  const el = { line: $('.line'), me: $('.me'), done: $('.done'), lives: $('.lives'), eggs: [...root.querySelectorAll('.lives .ic')], score: $('.score'), alt: $('.alt'), altBar: $('.alt i'), amber: $('.amber'), species: $('.species'), away: $('.away'), prompt: $('.prompt'), forks: $('.forks'), fk: [...root.querySelectorAll('.fk')], toast: $('.toast'), count: $('.count'), pauNote: $('.pau-n'), near: $('.near'), top: $('.top'), all: $('[data-all]'), lang: $('[data-lang]'), buy: $('[data-buy]'), rideIt: $('[data-ride]'), load: $('.load progress'), loadText: $('.load-t'), lessons: $('.lessons'), skip: $('[data-act=skip]'), skill: $('.skill'), ring: $('.skill progress') };
   const text = (e, v) => { if (e.textContent !== v) e.textContent = v; };
   const sound = (name) => emit('ui:sound', { name });
   let store = null; try { store = localStorage; store.getItem('x'); } catch { store = null; }
@@ -141,7 +141,7 @@ export function createUI(root) {
     if (name === 'loading') { text(el.loadText, data.label ?? tr('Loading', 'Đang tải')); el.load.value = data.progress ?? 0; if (screen === name) return; contours(screens.loading, 3); }
     if (name === 'menu') { setControl(form.elements.control.value); held = ''; fillMenu(); }
     if (name === 'setup') fillPicks(); if (name === 'garden') fillShop(wanted.mount && owned(save, wanted.mount) ? wanted.mount : riding());
-    el.top.hidden = !['menu', 'setup', 'garden'].includes(name); text(F.purse, num.format(save.coins ?? 0));
+    el.top.hidden = !['menu', 'setup', 'garden'].includes(name); el.lang.hidden = name !== 'menu'; text(F.purse, num.format(save.coins ?? 0));
     if (name === 'calibrate') calibrate(data.step);
     if (name !== screen) { stopCount(); el.away.hidden = true; if (name === 'calibrate') el.toast.classList.remove('on'); }
     if (name === 'setup' && control === 'camera') warm();
@@ -236,6 +236,7 @@ export function createUI(root) {
   on('pose:calibrated', ({ ok }) => { if (ok && screen === 'pause') text(el.pauNote, tr('Position set. Raise both hands to fly on.', 'Đã căn lại. Giơ hai tay lên để bay tiếp.')); });
 
   // ---------- volume ----------
+  el.lang.addEventListener('click', switchLang);
   const vols = [...root.querySelectorAll('[data-vol]')];
   const setVol = (v) => { for (const r of vols) { r.value = v; r.style.setProperty('--v', v); } emit('ui:volume', { v: +v }); };
   for (const r of vols) r.addEventListener('input', () => { setVol(r.value); store?.setItem('ckl:vol', r.value); });

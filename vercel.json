@@ -1,10 +1,9 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "headers": [
-    {
-      "source": "/",
-      "has": [{ "type": "header", "key": "x-vercel-ip-country", "value": "VN" }],
-      "headers": [{ "key": "Set-Cookie", "value": "lang=vi; Path=/; Max-Age=86400; SameSite=Lax" }]
-    }
+  "rewrites": [
+    { "source": "/", "has": [{ "type": "query", "key": "lang", "value": "vi" }], "destination": "/vi.html" },
+    { "source": "/", "has": [{ "type": "query", "key": "lang", "value": "en" }], "destination": "/en.html" },
+    { "source": "/", "has": [{ "type": "header", "key": "x-vercel-ip-country", "value": "VN" }], "destination": "/vi.html" },
+    { "source": "/", "destination": "/en.html" }
   ]
 }

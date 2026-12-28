@@ -10,9 +10,10 @@ import { track } from './telemetry.js';
 import { VI, tr } from './lang.js';
 
 const box = document.getElementById('fatal');
-if (VI) { // index.html is written in English
-  document.documentElement.lang = 'vi'; document.title = 'Cưỡi Khủng Long'; document.getElementById('view').ariaLabel = 'Khung cảnh trò chơi 3D';
-  box.ariaLabel = 'Thông báo lỗi'; box.querySelector('button').textContent = 'Tải lại trang';
+{ // the player may have chosen another language than the page came in
+  document.documentElement.lang = tr('en', 'vi'); document.title = tr('Dino Rider', 'Cưỡi Khủng Long'); document.getElementById('view').ariaLabel = tr('3D game view', 'Khung cảnh trò chơi 3D');
+  box.ariaLabel = tr('Error', 'Thông báo lỗi'); box.querySelector('button').textContent = tr('Reload the page', 'Tải lại trang');
+  const url = new URL(location.href); if (VI && !url.searchParams.has('lang')) { url.searchParams.set('lang', 'vi'); history.replaceState(null, '', url); } // a link copied here shows its preview in Vietnamese
 }
 const fatal = (text) => { box.querySelector('p').textContent = text; box.hidden = false; box.querySelector('button').focus(); };
 box.querySelector('button').addEventListener('click', () => location.reload());
